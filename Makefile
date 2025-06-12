@@ -1,4 +1,4 @@
-COMMAND = gcc -Iinclude -Wall -Wextra -std=c99
+COMMAND = gcc -I$(CURDIR)/include -Wall -Wextra -std=c99
 TEST_COMMAND = $(COMMAND) -DUNITY_USE_COLOR -DUNITY_OUTPUT_COLOR
 SRC_FOLDER = src
 SRC = $(wildcard $(SRC_FOLDER)/**/*.c)
@@ -50,7 +50,14 @@ clean:
 $(CORE): $(OBJ)
 	ar rcs $@ $^
 
-$(SRC_FOLDER)/**/%.o: $(SRC_FOLDER)/**/%.c
+# Rule for src/foundations
+$(SRC_FOLDER)/foundations/%.o: $(SRC_FOLDER)/foundations/%.c
+	@echo "Compiling $< with specific rule"
+	$(COMMAND) -c -o $@ $<
+
+# Rule for src/matchers
+$(SRC_FOLDER)/matchers/%.o: $(SRC_FOLDER)/matchers/%.c
+	@echo "Compiling $< with specific rule for matchers"
 	$(COMMAND) -c -o $@ $<
 
 $(TEST_OBJ_FOLDER):

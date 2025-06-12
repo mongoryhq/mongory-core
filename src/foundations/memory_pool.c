@@ -115,5 +115,8 @@ mongory_memory_pool* mongory_memory_pool_new() {
   pool->free = mongory_memory_pool_destroy;
   pool->error = NULL;
 
+  // fprintf(stderr, "PoolNew: Created pool %p (ctx %p, head chunk %p, head chunk start %p)\n", (void*)pool, (void*)ctx, (void*)first_chunk, (void*)first_chunk->start);
+  // fflush(stderr);
+
   return pool;
 }
