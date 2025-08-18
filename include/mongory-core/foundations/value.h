@@ -48,11 +48,12 @@ typedef enum mongory_type mongory_type;
 typedef int (*mongory_value_compare_func)(mongory_value *a, mongory_value *b);
 
 /**
- * @brief Function pointer type for converting a mongory_value to a string representation.
- * @param value The mongory_value to convert.
- * @param pool The memory pool to allocate from.
- * @return char* A string literal representing the value, or NULL if allocation
- * fails. The string is a literal and should not be freed.
+ * @brief Function pointer type for converting a `mongory_value` to a string.
+ * @param value The value to convert.
+ * @param pool The memory pool to allocate any string storage from.
+ * @return char* A pool-allocated, null-terminated C string, or NULL on failure.
+ * The returned pointer is valid as long as the provided `pool` (or its owning
+ * arena) lives. Do not free it manually.
  */
 typedef char *(*mongory_value_to_str_func)(mongory_value *value, mongory_memory_pool *pool);
 

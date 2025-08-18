@@ -152,10 +152,29 @@ typedef struct mongory_matcher_custom_context {
   void *external_matcher; // External reference to the custom matcher.
 } mongory_matcher_custom_context;
 
+/**
+ * @brief Sets the callback used to execute a custom matcher against a value.
+ * @param match Function receiving an external matcher handle and the value.
+ */
 void mongory_custom_matcher_match_func_set(bool (*match)(void *external_matcher, mongory_value *value));
+
+/**
+ * @brief Sets the callback used to build a custom matcher from a condition.
+ * @param build Function receiving the key (e.g., "$custom"), the condition,
+ * and an optional external context; returns a `mongory_matcher_custom_context`.
+ */
 void mongory_custom_matcher_build_func_set(mongory_matcher_custom_context *(*build)(char *key, mongory_value *condition, void *extern_ctx));
+
+/**
+ * @brief Sets the callback to check whether a key corresponds to a custom matcher.
+ * @param lookup Function returning true if the key is handled externally.
+ */
 void mongory_custom_matcher_lookup_func_set(bool (*lookup)(char *key));
 
+/**
+ * @brief Enables or disables colorful trace output for matcher tracing.
+ * @param colorful True to enable ANSI-colored output, false for plain text.
+ */
 void mongory_matcher_trace_result_colorful_set(bool colorful);
 
 #endif /* MONGORY_FOUNDATIONS_CONFIG_H */

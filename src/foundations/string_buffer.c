@@ -1,3 +1,11 @@
+/**
+ * @file string_buffer.c
+ * @brief Implementation of the growable string buffer utility.
+ *
+ * Provides efficient string concatenation using a memory pool-backed buffer
+ * that grows as needed. Used internally for value stringification and
+ * debugging output.
+ */
 #include "string_buffer.h"
 #include <mongory-core.h>
 #include <stdarg.h>

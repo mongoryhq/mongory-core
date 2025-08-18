@@ -49,5 +49,12 @@ char *mongory_string_cpy(mongory_memory_pool *pool, char *str);
  */
 char *mongory_string_cpyf(mongory_memory_pool *pool, char *format, ...);
 
+/**
+ * @brief Computes logarithm of x to the given base.
+ * @param x The value to take the logarithm of.
+ * @param base The base of the logarithm.
+ * @return double The logarithm of x to the given base.
+ */
 double mongory_log(double x, double base);
+
 #endif // MONGORY_UTILS_H

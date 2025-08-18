@@ -3,13 +3,14 @@
 
 /**
  * @file memory_pool.h
- * @brief Defines the mongory_memory_pool structure and its associated
- * operations.
+ * @brief Defines the `mongory_memory_pool` structure and its operations.
  *
- * A memory pool is used for efficient memory management within the Mongory
- * library. It allows for allocating blocks of memory that can be freed
- * all at once when the pool itself is destroyed. This can reduce the overhead
- * of individual allocations and deallocations and help prevent memory leaks.
+ * A memory pool centralizes all allocations within Mongory. You can supply your
+ * own pool implementation (by filling a `mongory_memory_pool` with custom
+ * function pointers and an opaque `ctx`) to precisely control memory behavior
+ * in language bridges (FFI) or memory‑constrained/embedded environments. The
+ * default pool provided by `mongory_memory_pool_new()` uses chunked allocations
+ * and frees everything at once on `pool->free(pool)`.
  */
 
 #include "mongory-core/foundations/error.h"
@@ -19,9 +20,27 @@
 // Forward declaration of the memory pool structure.
 typedef struct mongory_memory_pool mongory_memory_pool;
 
+/**
+ * @def MG_ALLOC
+ * Allocate a raw byte block from a pool.
+ * @param p `mongory_memory_pool*`
+ * @param n Size in bytes
+ */
 #define MG_ALLOC(p, n) (p->alloc(p, n))
+/**
+ * @def MG_ALLOC_PTR
+ * Allocate a typed object from a pool and return `type*`.
+ */
 #define MG_ALLOC_PTR(p, t) ((t*)MG_ALLOC(p, sizeof(t)))
+/**
+ * @def MG_ALLOC_OBJ
+ * Allocate space for an object and return it cast to the object type.
+ */
 #define MG_ALLOC_OBJ(p, t) ((t)MG_ALLOC(p, sizeof(t)))
+/**
+ * @def MG_ALLOC_ARY
+ * Allocate an array of `n` elements of type `t`.
+ */
 #define MG_ALLOC_ARY(p, t, n) ((t*)MG_ALLOC(p, sizeof(t) * (n)))
 /**
  * @struct mongory_memory_pool
@@ -36,38 +55,44 @@ typedef struct mongory_memory_pool mongory_memory_pool;
 struct mongory_memory_pool {
   /**
    * @brief Allocates a block of memory from the pool.
-   * @param ctx A pointer to the pool's internal context.
+   * @param pool The memory pool.
    * @param size The number of bytes to allocate.
-   * @return void* A pointer to the allocated memory block, or NULL on failure.
-   * Memory allocated this way is typically aligned.
+   * @return void* Pointer to the allocated memory block, or NULL on failure.
+   * Alignment is implementation-defined (the default pool uses 8-byte align).
    */
   void *(*alloc)(mongory_memory_pool *pool, size_t size);
 
   /**
-   * @brief Traces an externally allocated memory block, associating it with the
-   * pool.
+   * @brief Traces an externally allocated memory block and associates it with
+   * the pool.
    *
-   * This is useful if memory is allocated outside the pool's `alloc` function
-   * (e.g., by an external library) but its lifecycle should be tied to the
-   * pool. When the pool is freed, traced memory blocks might also be freed
-   * depending on the pool's implementation.
+   * Useful when memory comes from outside (e.g., an external library) but you
+   * want the pool to manage its lifetime. In the default implementation, traced
+   * memory is freed when `pool->free(pool)` is called.
    *
-   * @param ctx A pointer to the pool's internal context.
-   * @param ptr A pointer to the memory block to trace.
-   * @param size The size of the memory block.
+   * @param pool The memory pool.
+   * @param ptr Pointer to the externally allocated memory.
+   * @param size Size of the externally allocated memory.
    */
   void (*trace)(mongory_memory_pool *pool, void *ptr, size_t size);
 
   /**
    * @brief Resets the memory pool to its initial state.
-   * @param ctx A pointer to the pool's internal context.
+   * @param pool The memory pool.
+   *
+   * The default pool keeps its chunks and marks them as unused, so future
+   * allocations can reuse the same memory. Traced external allocations are not
+   * affected by reset and are released only by `free`.
    */
   void (*reset)(mongory_memory_pool *pool);
 
   /**
-   * @brief Frees the entire memory pool, including all memory blocks allocated
-   * from it and any traced memory blocks (depending on implementation).
-   * @param self A pointer to the mongory_memory_pool instance to be freed.
+   * @brief Frees the entire memory pool, releasing all allocations tied to it.
+   *
+   * This includes memory obtained via `alloc` and any blocks registered via
+   * `trace` (per the default implementation). After this call, the pool pointer
+   * must not be used.
+   * @param self The pool to destroy.
    */
   void (*free)(mongory_memory_pool *self);
 
@@ -91,5 +116,10 @@ struct mongory_memory_pool {
  * context failed).
  */
 mongory_memory_pool *mongory_memory_pool_new();
+
+/**
+ * @note Thread-safety: the default pool is not thread-safe. Prefer one pool per
+ * thread/task, or provide a custom synchronized pool for concurrent use.
+ */
 
 #endif /* MONGORY_MEMORY_POOL */

@@ -1,3 +1,10 @@
+/**
+ * @file config_private.h
+ * @brief Internal configuration singletons and adapters for Mongory Core.
+ *
+ * Exposes global adapters for regex, value conversion, matcher registry, and
+ * a default internal pool reference. This header is private to the library.
+ */
 #ifndef MONGORY_FOUNDATIONS_CONFIG_PRIVATE_H
 #define MONGORY_FOUNDATIONS_CONFIG_PRIVATE_H
 #include "../matchers/base_matcher.h"
@@ -27,9 +34,9 @@ typedef struct mongory_value_converter {
  * @return bool True if the value matches the matcher, false otherwise.
  */
 typedef struct mongory_matcher_custom_adapter {
-  bool (*match)(void *external_matcher, mongory_value *value); // Match a value against an external matcher.
-  mongory_matcher_custom_context *(*build)(char *key, mongory_value *condition, void *extern_ctx); // Build an external matcher reference.
-  bool (*lookup)(char *key); // Lookup a matcher reference by key.
+  bool (*match)(void *external_matcher, mongory_value *value); /**< Execute external matcher. */
+  mongory_matcher_custom_context *(*build)(char *key, mongory_value *condition, void *extern_ctx); /**< Build external matcher ctx. */
+  bool (*lookup)(char *key); /**< Return true if key is a registered external matcher. */
 } mongory_matcher_custom_adapter;
 
 extern mongory_memory_pool *mongory_internal_pool;
@@ -41,8 +48,20 @@ extern bool mongory_matcher_trace_result_colorful;
 
 typedef mongory_matcher *(*mongory_matcher_build_func)(mongory_memory_pool *pool,
                                                        mongory_value *condition,
-                                                       void *extern_ctx); // build function
+                                                       void *extern_ctx); /**< Constructor signature for matcher factories. */
+
+/**
+ * @brief Registers a matcher constructor with a given name (e.g., "$eq", "$gt").
+ * @param name The matcher operator name.
+ * @param build_func The constructor function for the matcher.
+ */
 void mongory_matcher_register(char *name, mongory_matcher_build_func build_func);
+
+/**
+ * @brief Retrieves a previously registered matcher constructor by name.
+ * @param name The matcher operator name to look up.
+ * @return mongory_matcher_build_func The constructor function, or NULL if not found.
+ */
 mongory_matcher_build_func mongory_matcher_build_func_get(char *name);
 
 #endif

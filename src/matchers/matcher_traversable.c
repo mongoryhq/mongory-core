@@ -1,3 +1,11 @@
+/**
+ * @file matcher_traversable.c
+ * @brief Implementation of matcher tree traversal functionality.
+ *
+ * Provides implementations for traversing different types of matchers,
+ * allowing features like tracing and explanation to visit all matchers
+ * in a hierarchy.
+ */
 #ifndef MONGORY_MATCHER_TRAVERSABLE_C
 #define MONGORY_MATCHER_TRAVERSABLE_C
 

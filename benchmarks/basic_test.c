@@ -1,3 +1,11 @@
+/**
+ * @file basic_test.c
+ * @brief Basic performance benchmark for Mongory Core.
+ *
+ * This benchmark tests the performance of creating matchers and matching
+ * against randomly generated JSON records. It demonstrates typical usage
+ * patterns and measures execution time for bulk matching operations.
+ */
 #include "../src/test_helper/test_helper.h"
 #include <mongory-core.h>
 #include <stdio.h>

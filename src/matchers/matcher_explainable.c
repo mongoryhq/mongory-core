@@ -1,3 +1,11 @@
+/**
+ * @file matcher_explainable.c
+ * @brief Implementation of matcher explanation functionality.
+ *
+ * Provides the actual implementation for generating human-readable explanations
+ * of matcher logic, including titles and detailed explanations for different
+ * matcher types.
+ */
 #ifndef MONGORY_MATCHER_EXPLAINABLE_C
 #define MONGORY_MATCHER_EXPLAINABLE_C
 

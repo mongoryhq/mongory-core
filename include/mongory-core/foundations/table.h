@@ -122,6 +122,14 @@ struct mongory_table {
   mongory_table_del_func del;   /**< Function to delete a key-value pair. */
 };
 
+/**
+ * @brief Merges another table into the first table.
+ * @param table The destination table to merge into.
+ * @param other The source table to merge from.
+ * @return mongory_table* The merged table (same as the first parameter).
+ * @note If there are duplicate keys, values from `other` will overwrite
+ * values in `table`.
+ */
 mongory_table *mongory_table_merge(mongory_table *table, mongory_table *other);
 
 #endif /* MONGORY_TABLE_H */

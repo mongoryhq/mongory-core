@@ -1,3 +1,10 @@
+/**
+ * @file utils.c
+ * @brief Implementation of utility functions for the Mongory library.
+ *
+ * Provides string parsing, memory pool-based string copying, formatted string
+ * construction, and mathematical utilities used throughout the library.
+ */
 #ifndef MONGORY_UTILS_C
 #define MONGORY_UTILS_C
 

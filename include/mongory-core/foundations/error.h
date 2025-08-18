@@ -74,6 +74,13 @@ typedef struct mongory_error {
                                 carefully. */
 } mongory_error;
 
+/**
+ * @brief Predefined error instance for memory allocation failures.
+ * 
+ * This is a global error object that can be referenced when allocation
+ * operations fail. It avoids the need to allocate error structures when
+ * memory is already scarce.
+ */
 extern mongory_error MONGORY_ALLOC_ERROR;
 
 #endif /* MONGORY_ERROR */
