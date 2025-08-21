@@ -5,6 +5,8 @@
  * @brief Implements error type to string conversion for the Mongory library.
  */
 #include <mongory-core/foundations/error.h>
+#include "utils.h"
+#include "string_buffer.h"
 
 /**
  * @brief Converts a mongory_error_type enum to its human-readable string
@@ -35,4 +37,34 @@ mongory_error MONGORY_ALLOC_ERROR = {
   .type = MONGORY_ERROR_MEMORY,
   .message = "Memory Allocation Failed",
 };
+
+mongory_error *mongory_error_new(mongory_memory_pool *pool, mongory_error_type type, char *message) {
+  mongory_error *error = MG_ALLOC_PTR(pool, mongory_error);
+  if (error == NULL) {
+    return NULL;
+  }
+  error->type = type;
+  error->pool = pool;
+  error->message = message;
+  error->trace_stack = mongory_array_new(pool);
+  return error;
+}
+
+char *mongory_error_to_string(mongory_error *error, mongory_memory_pool *pool) {
+  if (error == NULL) {
+    return "";
+  }
+  mongory_array *trace_stack = error->trace_stack;
+  mongory_string_buffer *buffer = mongory_string_buffer_new(pool);
+  mongory_string_buffer_appendf(buffer, "[Mongory Core: %s]\n", mongory_error_type_to_string(error->type));
+  mongory_string_buffer_appendf(buffer, "Message: %s\n", error->message);
+  if (trace_stack != NULL) {
+    mongory_string_buffer_appendf(buffer, "Trace Stack:\n");
+    mongory_string_buffer_appendf(buffer, "============\n");
+    for (size_t i = 0; i < trace_stack->count; i++) {
+      mongory_string_buffer_appendf(buffer, "  at %s\n", (char *)trace_stack->get(trace_stack, i));
+    }
+  }
+  return mongory_string_buffer_cstr(buffer);
+}
 #endif

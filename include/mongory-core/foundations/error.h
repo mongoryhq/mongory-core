@@ -11,6 +11,8 @@
  */
 
 #include <stdbool.h>
+#include "array.h"
+#include "memory_pool.h"
 
 /**
  * @def MONGORY_ERROR_TYPE_MAGIC
@@ -68,12 +70,23 @@ const char *mongory_error_type_to_string(enum mongory_error_type type);
  */
 typedef struct mongory_error {
   mongory_error_type type; /**< The type of the error. */
-  const char *message;     /**< A descriptive message for the error. This message
+  mongory_memory_pool *pool; /**< The memory pool used to allocate the error. For free later if allocated. */
+  char *message;     /**< A descriptive message for the error. This message
                                 might be a string literal or allocated from a
                                 memory pool. Its lifetime should be considered
                                 carefully. */
+  mongory_array *trace_stack; /**< A stack of trace information. */
 } mongory_error;
 
 extern mongory_error MONGORY_ALLOC_ERROR;
+
+mongory_error *mongory_error_new(mongory_memory_pool *pool, mongory_error_type type, char *message);
+
+/**
+ * @brief Converts a mongory_error to a string.
+ * @param error The error to convert.
+ * @return char* A string representation of the error.
+ */
+char *mongory_error_to_string(mongory_error *error, mongory_memory_pool *pool);
 
 #endif /* MONGORY_ERROR */
