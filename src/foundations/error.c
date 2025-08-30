@@ -35,7 +35,7 @@ const char *mongory_error_type_to_string(enum mongory_error_type type) {
 
 mongory_error MONGORY_ALLOC_ERROR = {
   .type = MONGORY_ERROR_MEMORY,
-  .message = "Memory Allocation Failed",
+  .message = "[Mongory Core] Memory Allocation Failed",
 };
 
 mongory_error *mongory_error_new(mongory_memory_pool *pool, mongory_error_type type, char *message) {
@@ -54,17 +54,32 @@ char *mongory_error_to_string(mongory_error *error, mongory_memory_pool *pool) {
   if (error == NULL) {
     return "";
   }
+  if (error->type == MONGORY_ERROR_MEMORY) {
+    return error->message;
+  }
   mongory_array *trace_stack = error->trace_stack;
   mongory_string_buffer *buffer = mongory_string_buffer_new(pool);
   mongory_string_buffer_appendf(buffer, "[Mongory Core: %s]\n", mongory_error_type_to_string(error->type));
   mongory_string_buffer_appendf(buffer, "Message: %s\n", error->message);
   if (trace_stack != NULL) {
-    mongory_string_buffer_appendf(buffer, "Trace Stack:\n");
-    mongory_string_buffer_appendf(buffer, "============\n");
+    mongory_string_buffer_append(buffer, "Trace Stack:\n");
+    mongory_string_buffer_append(buffer, "============\n");
     for (size_t i = 0; i < trace_stack->count; i++) {
       mongory_string_buffer_appendf(buffer, "  at %s\n", (char *)trace_stack->get(trace_stack, i));
     }
   }
   return mongory_string_buffer_cstr(buffer);
+}
+
+static inline bool mongory_error_could_push_trace(mongory_error *error) {
+  return error != NULL && error->trace_stack != NULL && error->type != MONGORY_ERROR_MEMORY;
+}
+
+bool mongory_error_push_trace(mongory_error *error, char *trace) {
+  if (!mongory_error_could_push_trace(error)) {
+    return false;
+  }
+  mongory_array *stack = error->trace_stack;
+  return stack->push(stack, (mongory_value *)trace);
 }
 #endif

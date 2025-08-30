@@ -52,6 +52,8 @@ char *mongory_string_cpyf(mongory_memory_pool *pool, char *format, ...);
 
 double mongory_log(double x, double base);
 
+#define MONGORY_STACK() __FILE__, __LINE__
+
 bool mongory_validate_ptr(mongory_memory_pool *pool, char *name, void *ptr, char *file, int line);
 #define MONGORY_VALIDATE_PTR(pool, ptr) mongory_validate_ptr(pool, #ptr, ptr, __FILE__, __LINE__)
 

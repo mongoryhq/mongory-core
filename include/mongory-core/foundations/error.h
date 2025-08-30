@@ -89,4 +89,6 @@ mongory_error *mongory_error_new(mongory_memory_pool *pool, mongory_error_type t
  */
 char *mongory_error_to_string(mongory_error *error, mongory_memory_pool *pool);
 
+bool mongory_error_push_trace(mongory_error *error, char *trace);
+
 #endif /* MONGORY_ERROR */
