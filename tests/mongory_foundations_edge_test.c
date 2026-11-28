@@ -12,13 +12,16 @@
 #include "test_helper.h"
 
 static mongory_memory_pool *g_pool = NULL;
+static mongory_regex_stringify_func g_saved_regex_stringify = NULL;
 
 void setUp(void) {
   mongory_init();
+  g_saved_regex_stringify = mongory_internal_regex_adapter.stringify_func;
   g_pool = mongory_memory_pool_new();
 }
 
 void tearDown(void) {
+  mongory_regex_stringify_func_set(g_saved_regex_stringify);
   mongory_value_converter_shallow_convert_set(NULL);
   if (g_pool) {
     g_pool->free(g_pool);

@@ -9,15 +9,18 @@
 #include "test_helper.h"
 
 static mongory_memory_pool *g_pool = NULL;
+static mongory_regex_func g_saved_regex_func = NULL;
 
 void setUp(void) {
   mongory_init();
+  g_saved_regex_func = mongory_internal_regex_adapter.match_func;
   g_pool = mongory_memory_pool_new();
   mongory_max_depth_set(MONGORY_DEFAULT_MAX_DEPTH);
   mongory_max_nodes_set(MONGORY_DEFAULT_MAX_NODES);
 }
 
 void tearDown(void) {
+  mongory_regex_func_set(g_saved_regex_func);
   mongory_matcher_trace_result_colorful_set(false);
   mongory_max_depth_set(MONGORY_DEFAULT_MAX_DEPTH);
   mongory_max_nodes_set(MONGORY_DEFAULT_MAX_NODES);
@@ -220,6 +223,8 @@ void test_large_mixed_hash_in_matching(void) {
   TEST_ASSERT_FALSE(mongory_matcher_match(in_m, mongory_value_wrap_d(pool, 99.5)));
   TEST_ASSERT_TRUE(mongory_matcher_match(in_m, mongory_value_wrap_s(pool, "k_5")));
   TEST_ASSERT_FALSE(mongory_matcher_match(in_m, mongory_value_wrap_s(pool, "missing")));
+  TEST_ASSERT_TRUE(mongory_matcher_match(in_m, mongory_value_wrap_i(pool, (int64_t)9007199254740993LL)));
+  TEST_ASSERT_FALSE(mongory_matcher_match(in_m, mongory_value_wrap_i(pool, (int64_t)9007199254740992LL)));
   TEST_ASSERT_TRUE(mongory_matcher_match(in_m, t1_eq));
   TEST_ASSERT_FALSE(mongory_matcher_match(in_m, t2));
 }

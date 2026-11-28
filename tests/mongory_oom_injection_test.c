@@ -17,6 +17,9 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+  mongory_regex_options_func_set(NULL);
+  mongory_custom_matcher_build_func_set(NULL);
+  mongory_custom_matcher_match_func_set(NULL);
   mongory_global_malloc_set(NULL);
   mongory_global_free_set(NULL);
   mongory_max_depth_set(MONGORY_DEFAULT_MAX_DEPTH);
@@ -151,6 +154,7 @@ void test_oom_compile_and_explain_tree(void) {
       inner->free(inner);
       break;
     }
+    TEST_ASSERT_TRUE(st.triggered);
     inner->free(inner);
   }
   TEST_ASSERT_TRUE(explained);
@@ -196,6 +200,7 @@ void test_oom_foundations_table_array_string_buffer(void) {
       inner->free(inner);
       break;
     }
+    TEST_ASSERT_TRUE(st.triggered);
     inner->free(inner);
   }
   TEST_ASSERT_TRUE(foundations_ok);
@@ -233,6 +238,7 @@ void test_oom_hash_in_regex_custom_and_implicit_array(void) {
       inner->free(inner);
       break;
     }
+    TEST_ASSERT_TRUE(st.triggered);
     inner->free(inner);
   }
   TEST_ASSERT_TRUE(in_ok);
@@ -257,6 +263,7 @@ void test_oom_hash_in_regex_custom_and_implicit_array(void) {
       inner->free(inner);
       break;
     }
+    TEST_ASSERT_TRUE(st.triggered);
     inner->free(inner);
   }
   TEST_ASSERT_TRUE(rx_ok);
@@ -281,6 +288,7 @@ void test_oom_hash_in_regex_custom_and_implicit_array(void) {
       inner->free(inner);
       break;
     }
+    TEST_ASSERT_TRUE(st.triggered);
     inner->free(inner);
   }
   TEST_ASSERT_TRUE(ia_ok);
@@ -317,6 +325,7 @@ void test_oom_trace_tree_and_value_stringify(void) {
       inner->free(inner);
       break;
     }
+    TEST_ASSERT_TRUE(st.triggered);
     inner->free(inner);
   }
   TEST_ASSERT_TRUE(tr_ok);
@@ -335,6 +344,7 @@ void test_oom_trace_tree_and_value_stringify(void) {
       inner->free(inner);
       break;
     }
+    TEST_ASSERT_TRUE(st.triggered);
     inner->free(inner);
   }
   TEST_ASSERT_TRUE(str_ok);
