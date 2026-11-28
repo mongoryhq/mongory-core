@@ -17,6 +17,8 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+  mongory_global_malloc_set(NULL);
+  mongory_global_free_set(NULL);
   mongory_max_depth_set(MONGORY_DEFAULT_MAX_DEPTH);
   mongory_max_nodes_set(MONGORY_DEFAULT_MAX_NODES);
   mongory_cleanup();
@@ -340,11 +342,106 @@ void test_oom_trace_tree_and_value_stringify(void) {
   base->free(base);
 }
 
+// ============================================================================
+// 5. Global allocator hooks (mongory_global_malloc_set / mongory_global_free_set)
+//    & pool / mongory_init OOM rollback with leak accounting
+// ============================================================================
+
+static size_t g_global_alloc_remaining = 0;
+static size_t g_global_alloc_count = 0;
+static size_t g_global_free_count = 0;
+
+static void *counting_fail_malloc(size_t size) {
+  if (g_global_alloc_remaining == 0) {
+    return NULL;
+  }
+  g_global_alloc_remaining--;
+  void *p = malloc(size); // Intentionally unzeroed to verify zero-init guarantee
+  if (p) {
+    memset(p, 0xA5, size);
+    g_global_alloc_count++;
+  }
+  return p;
+}
+
+static void counting_free(void *ptr) {
+  if (ptr) {
+    g_global_free_count++;
+    free(ptr);
+  }
+}
+
+void test_global_allocator_hooks_and_pool_init_oom(void) {
+  // Clean up default pool before swapping global allocator
+  mongory_cleanup();
+
+  mongory_global_malloc_set(counting_fail_malloc);
+  mongory_global_free_set(counting_free);
+
+  // 1. Sweep mongory_memory_pool_new() + grow + trace OOM from 0..10
+  bool pool_full_ok = false;
+  for (size_t limit = 0; limit < 12; limit++) {
+    g_global_alloc_remaining = limit;
+    g_global_alloc_count = 0;
+    g_global_free_count = 0;
+
+    mongory_memory_pool *p = mongory_memory_pool_new();
+    if (p) {
+      // Force chunk growth (initial chunk is 2048 bytes)
+      void *big = p->alloc(p, 4096);
+      // Exercise pool->trace() under custom allocator
+      void *ext = counting_fail_malloc(32);
+      if (ext) {
+        p->trace(p, ext, 32);
+        if (p->error != NULL) {
+          // trace node allocation failed; caller still owns ext
+          counting_free(ext);
+        }
+      }
+      bool ok = (big != NULL && ext != NULL && p->error == NULL);
+      p->free(p);
+      TEST_ASSERT_EQUAL_UINT(g_global_alloc_count, g_global_free_count);
+      if (ok) {
+        pool_full_ok = true;
+        break;
+      }
+    } else {
+      TEST_ASSERT_EQUAL_UINT(g_global_alloc_count, g_global_free_count);
+    }
+  }
+  TEST_ASSERT_TRUE(pool_full_ok);
+
+  // 2. Sweep mongory_init() OOM from 0..10 (covers pool init & matcher mapping init failures)
+  bool init_ok = false;
+  for (size_t limit = 0; limit < 15; limit++) {
+    g_global_alloc_remaining = limit;
+    g_global_alloc_count = 0;
+    g_global_free_count = 0;
+
+    mongory_init();
+    bool has_eq = (mongory_matcher_build_func_get("$eq") != NULL);
+    mongory_cleanup();
+    TEST_ASSERT_EQUAL_UINT(g_global_alloc_count, g_global_free_count);
+    if (has_eq) {
+      init_ok = true;
+      break;
+    }
+  }
+  TEST_ASSERT_TRUE(init_ok);
+
+  // Restore defaults via NULL
+  mongory_global_malloc_set(NULL);
+  mongory_global_free_set(NULL);
+  mongory_init();
+  TEST_ASSERT_NOT_NULL(mongory_matcher_build_func_get("$eq"));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_oom_compile_and_explain_tree);
   RUN_TEST(test_oom_foundations_table_array_string_buffer);
   RUN_TEST(test_oom_hash_in_regex_custom_and_implicit_array);
   RUN_TEST(test_oom_trace_tree_and_value_stringify);
+  RUN_TEST(test_global_allocator_hooks_and_pool_init_oom);
   return UNITY_END();
 }

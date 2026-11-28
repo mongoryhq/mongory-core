@@ -37,6 +37,8 @@ extern mongory_table *mongory_matcher_mapping;
 extern mongory_value_converter mongory_internal_value_converter;
 extern mongory_matcher_custom_adapter mongory_custom_matcher_adapter;
 extern bool mongory_matcher_trace_result_colorful;
+extern mongory_global_malloc_func mongory_global_malloc;
+extern mongory_global_free_func mongory_global_free;
 
 typedef mongory_matcher *(*mongory_matcher_build_func)(mongory_memory_pool *pool,
                                                        mongory_value *condition,

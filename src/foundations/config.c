@@ -20,6 +20,7 @@
 #include "mongory-core/foundations/memory_pool.h"
 #include "mongory-core/foundations/table.h"
 #include "mongory-core/foundations/value.h"
+#include <stdlib.h>
 
 #if defined(_WIN32)
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -41,6 +42,9 @@ static inline void mongory_config_unlock(void) { pthread_mutex_unlock(&mongory_c
 
 static bool mongory_regex_default_func(mongory_memory_pool *pool, mongory_value *pattern, mongory_value *value);
 static char *mongory_regex_default_stringify_func(mongory_memory_pool *pool, mongory_value *pattern);
+
+mongory_global_malloc_func mongory_global_malloc = malloc;
+mongory_global_free_func mongory_global_free = free;
 
 // Global internal memory pool for the library.
 mongory_memory_pool *mongory_internal_pool = NULL;
@@ -256,6 +260,18 @@ size_t mongory_max_nodes_get(void) {
   size_t val = mongory_compile_max_nodes;
   mongory_config_unlock();
   return val;
+}
+
+void mongory_global_malloc_set(mongory_global_malloc_func func) {
+  mongory_config_lock();
+  mongory_global_malloc = func ? func : malloc;
+  mongory_config_unlock();
+}
+
+void mongory_global_free_set(mongory_global_free_func func) {
+  mongory_config_lock();
+  mongory_global_free = func ? func : free;
+  mongory_config_unlock();
 }
 
 /**

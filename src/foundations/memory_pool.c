@@ -11,6 +11,7 @@
 #  define _POSIX_C_SOURCE 200809L
 #endif
 
+#include "config_private.h"
 #include "memory_pool_private.h"
 #include <mongory-core/foundations/memory_pool.h>
 #include <stdint.h> // For SIZE_MAX
@@ -104,15 +105,23 @@ typedef struct mongory_memory_pool_ctx {
  * @return mongory_memory_node* Pointer to the new memory node, or NULL on
  * failure.
  */
+static inline void *mongory_pool_zalloc(size_t size) {
+  void *ptr = mongory_global_malloc(size);
+  if (ptr) {
+    memset(ptr, 0, size);
+  }
+  return ptr;
+}
+
 static inline mongory_memory_node *mongory_memory_chunk_new(size_t chunk_size) {
-  mongory_memory_node *node = (mongory_memory_node *)calloc(1, sizeof(mongory_memory_node));
+  mongory_memory_node *node = (mongory_memory_node *)mongory_pool_zalloc(sizeof(mongory_memory_node));
   if (!node) {
     return NULL; // Failed to allocate node structure.
   }
 
-  void *mem = calloc(1, chunk_size);
+  void *mem = mongory_pool_zalloc(chunk_size);
   if (!mem) {
-    free(node); // Clean up allocated node structure.
+    mongory_global_free(node); // Clean up allocated node structure.
     return NULL; // Failed to allocate memory block for the chunk.
   }
 
@@ -248,11 +257,11 @@ static inline void mongory_memory_pool_node_list_free(mongory_memory_node *head)
     mongory_memory_node *next = node->next;
     if (node->ptr) {
       memset(node->ptr, 0, node->size); // Clear memory for safety.
-      free(node->ptr);                  // Free the actual memory block.
+      mongory_global_free(node->ptr);   // Free the actual memory block.
     }
     memset(node, 0,
            sizeof(mongory_memory_node)); // Clear the node structure itself.
-    free(node);                          // Free the node structure.
+    mongory_global_free(node);           // Free the node structure.
     node = next;
   }
 }
@@ -281,11 +290,11 @@ static inline void mongory_memory_pool_destroy(mongory_memory_pool *pool) {
 
     memset(ctx, 0,
            sizeof(mongory_memory_pool_ctx)); // Clear the context structure.
-    free(ctx);                               // Free the context structure.
+    mongory_global_free(ctx);                // Free the context structure.
   }
 
   memset(pool, 0, sizeof(mongory_memory_pool)); // Clear the pool structure.
-  free(pool);                                   // Free the pool structure.
+  mongory_global_free(pool);                    // Free the pool structure.
 }
 
 /**
@@ -308,7 +317,7 @@ static inline void mongory_memory_pool_trace(mongory_memory_pool *pool, void *pt
   mongory_memory_pool_ctx *pool_ctx = (mongory_memory_pool_ctx *)pool->ctx;
 
   // Create a new node to trace this external allocation.
-  mongory_memory_node *extra_alloc_tracer = (mongory_memory_node *)calloc(1, sizeof(mongory_memory_node));
+  mongory_memory_node *extra_alloc_tracer = (mongory_memory_node *)mongory_pool_zalloc(sizeof(mongory_memory_node));
   if (!extra_alloc_tracer) {
     pool->error = &MONGORY_ALLOC_ERROR;
     return;
@@ -331,23 +340,23 @@ static inline void mongory_memory_pool_trace(mongory_memory_pool *pool, void *pt
  */
 mongory_memory_pool *mongory_memory_pool_new() {
   // Allocate the main pool structure.
-  mongory_memory_pool *pool = (mongory_memory_pool *)calloc(1, sizeof(mongory_memory_pool));
+  mongory_memory_pool *pool = (mongory_memory_pool *)mongory_pool_zalloc(sizeof(mongory_memory_pool));
   if (!pool) {
     return NULL;
   }
 
   // Allocate the internal context for the pool.
-  mongory_memory_pool_ctx *ctx = (mongory_memory_pool_ctx *)calloc(1, sizeof(mongory_memory_pool_ctx));
+  mongory_memory_pool_ctx *ctx = (mongory_memory_pool_ctx *)mongory_pool_zalloc(sizeof(mongory_memory_pool_ctx));
   if (!ctx) {
-    free(pool); // Clean up partially allocated pool.
+    mongory_global_free(pool); // Clean up partially allocated pool.
     return NULL;
   }
 
   // Allocate the first memory chunk.
   mongory_memory_node *first_chunk = mongory_memory_chunk_new(MONGORY_INITIAL_CHUNK_SIZE);
   if (!first_chunk) {
-    free(ctx);  // Clean up context.
-    free(pool); // Clean up pool structure.
+    mongory_global_free(ctx);  // Clean up context.
+    mongory_global_free(pool); // Clean up pool structure.
     return NULL;
   }
 

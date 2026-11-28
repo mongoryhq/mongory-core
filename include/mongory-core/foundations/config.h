@@ -172,4 +172,31 @@ void mongory_max_nodes_set(size_t max_nodes);
  */
 size_t mongory_max_nodes_get(void);
 
+/**
+ * @brief Function pointer type for global heap allocations outside memory pools
+ * (e.g., memory pool internals, chunk buffers, adapter contexts).
+ * @param size Number of bytes to allocate.
+ * @return Pointer to allocated memory, or NULL on failure.
+ */
+typedef void *(*mongory_global_malloc_func)(size_t size);
+
+/**
+ * @brief Function pointer type for freeing memory allocated via mongory_global_malloc_func.
+ * @param ptr Pointer to free (may be NULL).
+ */
+typedef void (*mongory_global_free_func)(void *ptr);
+
+/**
+ * @brief Sets the global allocator used for internal non-pool allocations.
+ * Pass NULL to restore the default allocator (`malloc`).
+ * Must be configured while no pools allocated with a different allocator are live.
+ */
+void mongory_global_malloc_set(mongory_global_malloc_func func);
+
+/**
+ * @brief Sets the global deallocator paired with `mongory_global_malloc_set`.
+ * Pass NULL to restore the default deallocator (`free`).
+ */
+void mongory_global_free_set(mongory_global_free_func func);
+
 #endif /* MONGORY_FOUNDATIONS_CONFIG_H */

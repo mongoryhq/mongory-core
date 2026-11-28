@@ -3,6 +3,7 @@
  * @brief Shallow-wrapper raw JSON adapter for mongory-core backed by yyjson.
  */
 #include "mongory-core/adapters/json.h"
+#include "../foundations/config_private.h"
 #include "../foundations/utils.h"
 #include <limits.h>
 #include <mongory-core.h>
@@ -320,19 +321,20 @@ struct mongory_json_match_ctx {
 };
 
 mongory_json_match_ctx *mongory_json_match_ctx_new(void) {
-  mongory_json_match_ctx *ctx = (mongory_json_match_ctx *)calloc(1, sizeof(mongory_json_match_ctx));
+  mongory_json_match_ctx *ctx = (mongory_json_match_ctx *)mongory_global_malloc(sizeof(mongory_json_match_ctx));
   if (!ctx) {
     return NULL;
   }
+  memset(ctx, 0, sizeof(mongory_json_match_ctx));
   ctx->scratch_pool = mongory_memory_pool_new();
   if (!ctx->scratch_pool) {
-    free(ctx);
+    mongory_global_free(ctx);
     return NULL;
   }
-  ctx->yyjson_buf = malloc(MONGORY_JSON_CTX_INIT_BUF_SIZE);
+  ctx->yyjson_buf = mongory_global_malloc(MONGORY_JSON_CTX_INIT_BUF_SIZE);
   if (!ctx->yyjson_buf) {
     ctx->scratch_pool->free(ctx->scratch_pool);
-    free(ctx);
+    mongory_global_free(ctx);
     return NULL;
   }
   ctx->yyjson_buf_size = MONGORY_JSON_CTX_INIT_BUF_SIZE;
@@ -346,8 +348,8 @@ void mongory_json_match_ctx_free(mongory_json_match_ctx *ctx) {
   if (ctx->scratch_pool) {
     ctx->scratch_pool->free(ctx->scratch_pool);
   }
-  free(ctx->yyjson_buf);
-  free(ctx);
+  mongory_global_free(ctx->yyjson_buf);
+  mongory_global_free(ctx);
 }
 
 bool mongory_matcher_match_json_with_ctx(mongory_matcher *matcher,
@@ -371,9 +373,9 @@ bool mongory_matcher_match_json_with_ctx(mongory_matcher *matcher,
     // Grow reusable buffer if payload needs more room, or fall back to heap for extreme inputs.
     size_t needed = yyjson_read_max_memory_usage(len, 0);
     if (needed > ctx->yyjson_buf_size && needed <= (16u * 1024u * 1024u)) {
-      void *grown = malloc(needed);
+      void *grown = mongory_global_malloc(needed);
       if (grown) {
-        free(ctx->yyjson_buf);
+        mongory_global_free(ctx->yyjson_buf);
         ctx->yyjson_buf = grown;
         ctx->yyjson_buf_size = needed;
         if (yyjson_alc_pool_init(&alc, ctx->yyjson_buf, ctx->yyjson_buf_size)) {
