@@ -317,8 +317,8 @@ jobs:
           chmod +x scripts/setup_unity.sh scripts/setup_yyjson.sh
           ./scripts/setup_unity.sh
           ./scripts/setup_yyjson.sh
-      - name: Run C coverage gate (lines >= 75%)
+      - name: Run C coverage gate (lines >= 90%)
         env:
           MONGORY_SPEC_DIR: ${{ github.workspace }}/mongory-spec
-          MIN_LINE_COVERAGE: "75"
+          MIN_LINE_COVERAGE: "90"
         run: bash scripts/coverage.sh
