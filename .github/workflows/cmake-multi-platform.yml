@@ -302,23 +302,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Checkout mongory-spec
         uses: actions/checkout@v4
         with:
           repository: mongoryhq/mongory-spec
           ref: v0.3.0
           path: mongory-spec
-      - name: Install Clang, LLVM, and PCRE2
+      - name: Install Clang, LLVM, PCRE2, and diff-cover
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang llvm libpcre2-dev
+          sudo apt-get install -y clang llvm libpcre2-dev python3-pip
+          python3 -m pip install --break-system-packages diff-cover
       - name: Setup test dependencies
         run: |
           chmod +x scripts/setup_unity.sh scripts/setup_yyjson.sh
           ./scripts/setup_unity.sh
           ./scripts/setup_yyjson.sh
-      - name: Run C coverage gate (lines >= 90%)
+      - name: Run C coverage gate (lines >= 90%) and export LCOV
         env:
           MONGORY_SPEC_DIR: ${{ github.workspace }}/mongory-spec
           MIN_LINE_COVERAGE: "90"
+          LCOV_OUT: lcov.info
         run: bash scripts/coverage.sh
+      - name: Enforce coverage on new code (>= 90%)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ] && git rev-parse --verify "$BASE" >/dev/null 2>&1; then
+            diff-cover lcov.info --compare-branch="$BASE" --fail-under=90
+          else
+            echo "Skipping diff-cover: base ref '$BASE' not available."
+          fi

@@ -52,6 +52,13 @@ REPORT="$("${LLVM_COV[@]}" report -instr-profile="$BUILD_DIR/merged.profdata" \
   "$ROOT_DIR/src/foundations" "$ROOT_DIR/src/matchers")"
 echo "$REPORT"
 
+if [ -n "${LCOV_OUT:-}" ]; then
+  "${LLVM_COV[@]}" export -format=lcov -instr-profile="$BUILD_DIR/merged.profdata" \
+    "$FIRST_BIN" "${EXTRA_OBJS[@]}" \
+    "$ROOT_DIR/src/foundations" "$ROOT_DIR/src/matchers" \
+    | sed "s|^SF:${ROOT_DIR}/|SF:|" > "$LCOV_OUT"
+fi
+
 if [ "$MIN_LINE_COVERAGE" != "0" ]; then
   LINE_PCT="$(echo "$REPORT" | awk '/^TOTAL/{gsub(/%/,"",$10); print $10}')"
   awk -v actual="$LINE_PCT" -v min="$MIN_LINE_COVERAGE" 'BEGIN {
