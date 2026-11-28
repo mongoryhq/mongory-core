@@ -296,3 +296,29 @@ jobs:
           cmake --build build --target benchmark_bench_suite -j
       - name: Run benchmark regression gate
         run: bash scripts/bench_gate.sh ./build/bin/benchmark_bench_suite
+
+  coverage:
+    name: Coverage Gate (Clang llvm-cov)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout mongory-spec
+        uses: actions/checkout@v4
+        with:
+          repository: mongoryhq/mongory-spec
+          ref: v0.3.0
+          path: mongory-spec
+      - name: Install Clang, LLVM, and PCRE2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm libpcre2-dev
+      - name: Setup test dependencies
+        run: |
+          chmod +x scripts/setup_unity.sh scripts/setup_yyjson.sh
+          ./scripts/setup_unity.sh
+          ./scripts/setup_yyjson.sh
+      - name: Run C coverage gate (lines >= 75%)
+        env:
+          MONGORY_SPEC_DIR: ${{ github.workspace }}/mongory-spec
+          MIN_LINE_COVERAGE: "75"
+        run: bash scripts/coverage.sh
