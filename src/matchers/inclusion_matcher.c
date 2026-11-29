@@ -412,7 +412,7 @@ static mongory_inclusion_matcher *mongory_inclusion_matcher_alloc(mongory_memory
   if (!mongory_validate_pool(pool)) {
     return NULL;
   }
-  if (!mongory_compile_budget_count_node(pool)) {
+  if (!mongory_compile_ctx_count_node(pool)) {
     return NULL;
   }
   mongory_inclusion_matcher *inc = MG_ALLOC_PTR(pool, mongory_inclusion_matcher);

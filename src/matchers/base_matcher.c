@@ -20,31 +20,31 @@
 #  define MONGORY_THREAD_LOCAL __thread
 #endif
 
-static MONGORY_THREAD_LOCAL mongory_compile_budget mongory_tls_compile_budget = {0};
+static MONGORY_THREAD_LOCAL mongory_compile_ctx mongory_tls_compile_ctx = {0};
 
-mongory_compile_budget mongory_compile_budget_begin(void) {
-  mongory_compile_budget saved = mongory_tls_compile_budget;
-  mongory_tls_compile_budget.active = true;
-  mongory_tls_compile_budget.depth = 0;
-  mongory_tls_compile_budget.nodes = 0;
-  mongory_tls_compile_budget.max_depth = mongory_max_depth_get();
-  mongory_tls_compile_budget.max_nodes = mongory_max_nodes_get();
-  mongory_tls_compile_budget.field_depth = 0;
+mongory_compile_ctx mongory_compile_ctx_begin(void) {
+  mongory_compile_ctx saved = mongory_tls_compile_ctx;
+  mongory_tls_compile_ctx.active = true;
+  mongory_tls_compile_ctx.depth = 0;
+  mongory_tls_compile_ctx.nodes = 0;
+  mongory_tls_compile_ctx.max_depth = mongory_max_depth_get();
+  mongory_tls_compile_ctx.max_nodes = mongory_max_nodes_get();
+  mongory_tls_compile_ctx.field_depth = 0;
   return saved;
 }
 
-void mongory_compile_budget_end(mongory_compile_budget saved) {
-  mongory_tls_compile_budget = saved;
+void mongory_compile_ctx_end(mongory_compile_ctx saved) {
+  mongory_tls_compile_ctx = saved;
 }
 
-bool mongory_compile_budget_enter_depth(mongory_memory_pool *pool) {
-  if (!mongory_tls_compile_budget.active) {
+bool mongory_compile_ctx_enter_depth(mongory_memory_pool *pool) {
+  if (!mongory_tls_compile_ctx.active) {
     return true;
   }
-  mongory_tls_compile_budget.depth++;
-  if (mongory_tls_compile_budget.max_depth > 0 &&
-      mongory_tls_compile_budget.depth > mongory_tls_compile_budget.max_depth) {
-    mongory_tls_compile_budget.depth--;
+  mongory_tls_compile_ctx.depth++;
+  if (mongory_tls_compile_ctx.max_depth > 0 &&
+      mongory_tls_compile_ctx.depth > mongory_tls_compile_ctx.max_depth) {
+    mongory_tls_compile_ctx.depth--;
     if (pool && pool->error == NULL) {
       pool->error = &MONGORY_DEPTH_LIMIT_ERROR;
     }
@@ -53,19 +53,19 @@ bool mongory_compile_budget_enter_depth(mongory_memory_pool *pool) {
   return true;
 }
 
-void mongory_compile_budget_leave_depth(void) {
-  if (mongory_tls_compile_budget.active && mongory_tls_compile_budget.depth > 0) {
-    mongory_tls_compile_budget.depth--;
+void mongory_compile_ctx_leave_depth(void) {
+  if (mongory_tls_compile_ctx.active && mongory_tls_compile_ctx.depth > 0) {
+    mongory_tls_compile_ctx.depth--;
   }
 }
 
-bool mongory_compile_budget_count_node(mongory_memory_pool *pool) {
-  if (!mongory_tls_compile_budget.active) {
+bool mongory_compile_ctx_count_node(mongory_memory_pool *pool) {
+  if (!mongory_tls_compile_ctx.active) {
     return true;
   }
-  mongory_tls_compile_budget.nodes++;
-  if (mongory_tls_compile_budget.max_nodes > 0 &&
-      mongory_tls_compile_budget.nodes > mongory_tls_compile_budget.max_nodes) {
+  mongory_tls_compile_ctx.nodes++;
+  if (mongory_tls_compile_ctx.max_nodes > 0 &&
+      mongory_tls_compile_ctx.nodes > mongory_tls_compile_ctx.max_nodes) {
     if (pool && pool->error == NULL) {
       pool->error = &MONGORY_NODE_LIMIT_ERROR;
     }
@@ -74,28 +74,28 @@ bool mongory_compile_budget_count_node(mongory_memory_pool *pool) {
   return true;
 }
 
-bool mongory_compile_budget_in_field(void) {
-  return mongory_tls_compile_budget.field_depth > 0;
+bool mongory_compile_ctx_in_field(void) {
+  return mongory_tls_compile_ctx.field_depth > 0;
 }
 
-void mongory_compile_budget_enter_field(void) {
-  mongory_tls_compile_budget.field_depth++;
+void mongory_compile_ctx_enter_field(void) {
+  mongory_tls_compile_ctx.field_depth++;
 }
 
-void mongory_compile_budget_leave_field(void) {
-  if (mongory_tls_compile_budget.field_depth > 0) {
-    mongory_tls_compile_budget.field_depth--;
+void mongory_compile_ctx_leave_field(void) {
+  if (mongory_tls_compile_ctx.field_depth > 0) {
+    mongory_tls_compile_ctx.field_depth--;
   }
 }
 
-size_t mongory_compile_budget_reset_field(void) {
-  size_t saved = mongory_tls_compile_budget.field_depth;
-  mongory_tls_compile_budget.field_depth = 0;
+size_t mongory_compile_ctx_reset_field(void) {
+  size_t saved = mongory_tls_compile_ctx.field_depth;
+  mongory_tls_compile_ctx.field_depth = 0;
   return saved;
 }
 
-void mongory_compile_budget_restore_field(size_t saved_field_depth) {
-  mongory_tls_compile_budget.field_depth = saved_field_depth;
+void mongory_compile_ctx_restore_field(size_t saved_field_depth) {
+  mongory_tls_compile_ctx.field_depth = saved_field_depth;
 }
 
 /**
@@ -118,7 +118,7 @@ mongory_matcher *mongory_matcher_base_new(mongory_memory_pool *pool, mongory_val
   if (!mongory_validate_pool(pool)) {
     return NULL; // Invalid memory pool.
   }
-  if (!mongory_compile_budget_count_node(pool)) {
+  if (!mongory_compile_ctx_count_node(pool)) {
     return NULL;
   }
   mongory_matcher *matcher = MG_ALLOC_PTR(pool, mongory_matcher);

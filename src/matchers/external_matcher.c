@@ -111,7 +111,7 @@ mongory_matcher *mongory_matcher_regex_with_options_new(mongory_memory_pool *poo
     return NULL;
   }
 
-  if (!mongory_compile_budget_count_node(pool)) {
+  if (!mongory_compile_ctx_count_node(pool)) {
     return NULL;
   }
 
@@ -178,7 +178,7 @@ mongory_matcher *mongory_matcher_custom_new(mongory_memory_pool *pool, char *key
   }
   if (mongory_custom_matcher_adapter.build == NULL)
     return NULL; // Custom matcher adapter not initialized.
-  if (!mongory_compile_budget_count_node(pool))
+  if (!mongory_compile_ctx_count_node(pool))
     return NULL;
   mongory_custom_matcher *matcher = MG_ALLOC_PTR(pool, mongory_custom_matcher);
   if (matcher == NULL) {

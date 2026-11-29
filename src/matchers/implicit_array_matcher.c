@@ -159,7 +159,7 @@ mongory_matcher *mongory_matcher_implicit_array_new(mongory_memory_pool *pool, m
   if (!MONGORY_VALIDATE_PTR(pool, condition)) {
     return NULL;
   }
-  mongory_compile_budget saved = mongory_compile_budget_begin();
+  mongory_compile_ctx saved = mongory_compile_ctx_begin();
   mongory_matcher *result = NULL;
   switch (condition->type) {
   case MONGORY_TYPE_TABLE: {
@@ -196,6 +196,6 @@ mongory_matcher *mongory_matcher_implicit_array_new(mongory_memory_pool *pool, m
     break;
   }
   }
-  mongory_compile_budget_end(saved);
+  mongory_compile_ctx_end(saved);
   return result;
 }

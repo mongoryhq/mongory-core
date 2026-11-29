@@ -303,14 +303,14 @@ mongory_matcher *mongory_matcher_new(mongory_memory_pool *pool, mongory_value *c
   if (!MONGORY_VALIDATE_TABLE(pool, condition)) {
     return NULL;
   }
-  mongory_compile_budget saved = mongory_compile_budget_begin();
+  mongory_compile_ctx saved = mongory_compile_ctx_begin();
   mongory_value *expanded = mongory_table_needs_dot_expansion(condition, 1)
                                 ? mongory_expand_table(pool, condition, 1)
                                 : condition;
   mongory_matcher *matcher = (expanded && pool->error == NULL)
                                  ? mongory_matcher_condition_new(pool, expanded, extern_ctx)
                                  : NULL;
-  mongory_compile_budget_end(saved);
+  mongory_compile_ctx_end(saved);
   return matcher;
 }
 

@@ -97,24 +97,24 @@ mongory_matcher *mongory_matcher_always_false_new(mongory_memory_pool *pool, mon
 
 void mongory_matcher_enable_trace_at(mongory_matcher *matcher, mongory_array *trace_stack, int level);
 
-typedef struct mongory_compile_budget {
+typedef struct mongory_compile_ctx {
   bool active;
   size_t depth;
   size_t nodes;
   size_t max_depth;
   size_t max_nodes;
   size_t field_depth;
-} mongory_compile_budget;
+} mongory_compile_ctx;
 
-mongory_compile_budget mongory_compile_budget_begin(void);
-void mongory_compile_budget_end(mongory_compile_budget saved);
-bool mongory_compile_budget_enter_depth(mongory_memory_pool *pool);
-void mongory_compile_budget_leave_depth(void);
-bool mongory_compile_budget_count_node(mongory_memory_pool *pool);
-bool mongory_compile_budget_in_field(void);
-void mongory_compile_budget_enter_field(void);
-void mongory_compile_budget_leave_field(void);
-size_t mongory_compile_budget_reset_field(void);
-void mongory_compile_budget_restore_field(size_t saved_field_depth);
+mongory_compile_ctx mongory_compile_ctx_begin(void);
+void mongory_compile_ctx_end(mongory_compile_ctx saved);
+bool mongory_compile_ctx_enter_depth(mongory_memory_pool *pool);
+void mongory_compile_ctx_leave_depth(void);
+bool mongory_compile_ctx_count_node(mongory_memory_pool *pool);
+bool mongory_compile_ctx_in_field(void);
+void mongory_compile_ctx_enter_field(void);
+void mongory_compile_ctx_leave_field(void);
+size_t mongory_compile_ctx_reset_field(void);
+void mongory_compile_ctx_restore_field(size_t saved_field_depth);
 
 #endif /* MONGORY_MATCHER_BASE_H */

@@ -257,7 +257,7 @@ mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *fiel
   if (!MONGORY_VALIDATE_PTR(pool, field_name)) {
     return NULL;
   }
-  if (!mongory_compile_budget_count_node(pool)) {
+  if (!mongory_compile_ctx_count_node(pool)) {
     return NULL;
   }
   mongory_field_matcher *field_m = MG_ALLOC_PTR(pool, mongory_field_matcher);
@@ -281,12 +281,12 @@ mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *fiel
   field_m->literal.base.condition = condition_for_field; // Original condition for the field
   field_m->literal.base.traverse = mongory_matcher_value_traverse;
   field_m->literal.base.extern_ctx = extern_ctx;
-  field_m->is_nested = mongory_compile_budget_in_field();
+  field_m->is_nested = mongory_compile_ctx_in_field();
   // The 'left' child of the composite is the actual matcher for the field's value,
   // determined by the type of 'condition_for_field'.
-  mongory_compile_budget_enter_field();
+  mongory_compile_ctx_enter_field();
   field_m->literal.delegate_matcher = mongory_matcher_value_delegate(pool, condition_for_field, extern_ctx);
-  mongory_compile_budget_leave_field();
+  mongory_compile_ctx_leave_field();
   field_m->literal.implicit_array_matcher = NULL;
 
   if (field_m->literal.delegate_matcher == NULL) {
@@ -320,24 +320,24 @@ mongory_matcher *mongory_matcher_not_new(mongory_memory_pool *pool, mongory_valu
   if (!mongory_validate_pool(pool)) {
     return NULL;
   }
-  if (!mongory_compile_budget_enter_depth(pool)) {
+  if (!mongory_compile_ctx_enter_depth(pool)) {
     return NULL;
   }
-  if (!mongory_compile_budget_count_node(pool)) {
-    mongory_compile_budget_leave_depth();
+  if (!mongory_compile_ctx_count_node(pool)) {
+    mongory_compile_ctx_leave_depth();
     return NULL;
   }
   mongory_value_matcher *literal = MG_ALLOC_PTR(pool, mongory_value_matcher);
   if (!literal) {
     pool->error = &MONGORY_ALLOC_ERROR;
-    mongory_compile_budget_leave_depth();
+    mongory_compile_ctx_leave_depth();
     return NULL;
   }
 
   // The 'left' child is the matcher for the condition being negated.
   literal->delegate_matcher = mongory_matcher_value_delegate(pool, condition_to_negate, extern_ctx);
   if (!literal->delegate_matcher) {
-    mongory_compile_budget_leave_depth();
+    mongory_compile_ctx_leave_depth();
     return NULL; // Failed to create delegate for the condition.
   }
   literal->implicit_array_matcher = NULL;
@@ -348,7 +348,7 @@ mongory_matcher *mongory_matcher_not_new(mongory_memory_pool *pool, mongory_valu
   literal->base.original_match = mongory_matcher_not_match;
   literal->base.name = mongory_string_cpy(pool, "Not");
   if (!literal->base.name) {
-    mongory_compile_budget_leave_depth();
+    mongory_compile_ctx_leave_depth();
     return NULL;
   }
   literal->base.traverse = mongory_matcher_value_traverse;
@@ -356,7 +356,7 @@ mongory_matcher *mongory_matcher_not_new(mongory_memory_pool *pool, mongory_valu
   literal->base.priority = 2.0 + literal->delegate_matcher->priority;
   literal->base.parent = NULL;
   literal->delegate_matcher->parent = (mongory_matcher *)literal;
-  mongory_compile_budget_leave_depth();
+  mongory_compile_ctx_leave_depth();
   return (mongory_matcher *)literal;
 }
 
@@ -385,17 +385,17 @@ mongory_matcher *mongory_matcher_size_new(mongory_memory_pool *pool, mongory_val
   if (!mongory_validate_pool(pool)) {
     return NULL;
   }
-  if (!mongory_compile_budget_enter_depth(pool)) {
+  if (!mongory_compile_ctx_enter_depth(pool)) {
     return NULL;
   }
-  if (!mongory_compile_budget_count_node(pool)) {
-    mongory_compile_budget_leave_depth();
+  if (!mongory_compile_ctx_count_node(pool)) {
+    mongory_compile_ctx_leave_depth();
     return NULL;
   }
   mongory_value_matcher *literal = MG_ALLOC_PTR(pool, mongory_value_matcher);
   if (!literal) {
     pool->error = &MONGORY_ALLOC_ERROR;
-    mongory_compile_budget_leave_depth();
+    mongory_compile_ctx_leave_depth();
     return NULL;
   }
 
@@ -404,7 +404,7 @@ mongory_matcher *mongory_matcher_size_new(mongory_memory_pool *pool, mongory_val
   // composite.left becomes a "greater than 5" matcher.
   literal->delegate_matcher = mongory_matcher_value_delegate(pool, size_condition, extern_ctx);
   if (!literal->delegate_matcher) {
-    mongory_compile_budget_leave_depth();
+    mongory_compile_ctx_leave_depth();
     return NULL;
   }
   literal->implicit_array_matcher = NULL;
@@ -415,7 +415,7 @@ mongory_matcher *mongory_matcher_size_new(mongory_memory_pool *pool, mongory_val
   literal->base.original_match = mongory_matcher_size_match;
   literal->base.name = mongory_string_cpy(pool, "Size");
   if (!literal->base.name) {
-    mongory_compile_budget_leave_depth();
+    mongory_compile_ctx_leave_depth();
     return NULL;
   }
   literal->base.traverse = mongory_matcher_value_traverse;
@@ -423,7 +423,7 @@ mongory_matcher *mongory_matcher_size_new(mongory_memory_pool *pool, mongory_val
   literal->base.priority = 1.0 + (literal->delegate_matcher->priority / 2.0);
   literal->base.parent = NULL;
   literal->delegate_matcher->parent = (mongory_matcher *)literal;
-  mongory_compile_budget_leave_depth();
+  mongory_compile_ctx_leave_depth();
   return (mongory_matcher *)literal;
 }
 
