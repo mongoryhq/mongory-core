@@ -29,6 +29,7 @@ mongory_compile_budget mongory_compile_budget_begin(void) {
   mongory_tls_compile_budget.nodes = 0;
   mongory_tls_compile_budget.max_depth = mongory_max_depth_get();
   mongory_tls_compile_budget.max_nodes = mongory_max_nodes_get();
+  mongory_tls_compile_budget.field_depth = 0;
   return saved;
 }
 
@@ -71,6 +72,30 @@ bool mongory_compile_budget_count_node(mongory_memory_pool *pool) {
     return false;
   }
   return true;
+}
+
+bool mongory_compile_budget_in_field(void) {
+  return mongory_tls_compile_budget.field_depth > 0;
+}
+
+void mongory_compile_budget_enter_field(void) {
+  mongory_tls_compile_budget.field_depth++;
+}
+
+void mongory_compile_budget_leave_field(void) {
+  if (mongory_tls_compile_budget.field_depth > 0) {
+    mongory_tls_compile_budget.field_depth--;
+  }
+}
+
+size_t mongory_compile_budget_reset_field(void) {
+  size_t saved = mongory_tls_compile_budget.field_depth;
+  mongory_tls_compile_budget.field_depth = 0;
+  return saved;
+}
+
+void mongory_compile_budget_restore_field(size_t saved_field_depth) {
+  mongory_tls_compile_budget.field_depth = saved_field_depth;
 }
 
 /**

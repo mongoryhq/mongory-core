@@ -1,6 +1,7 @@
 #include "../src/matchers/base_matcher.h"
 #include "../src/matchers/existence_matcher.h"
 #include "mongory-core.h"
+#include "test_helper.h"
 #include "unity.h"
 
 mongory_memory_pool *pool;
@@ -85,6 +86,33 @@ void test_present_matcher_invalid_condition(void) {
   TEST_ASSERT_EQUAL_STRING("$present condition must be a boolean value.", pool->error->message);
 }
 
+void test_nested_exists_false_missing_parents(void) {
+  mongory_value *cond = json_string_to_mongory_value(pool, "{\"a.b.c\":{\"$exists\":false}}");
+  TEST_ASSERT_NOT_NULL(cond);
+  mongory_matcher *matcher = mongory_matcher_new(pool, cond, NULL);
+  TEST_ASSERT_NOT_NULL(matcher);
+
+  TEST_ASSERT_TRUE(mongory_matcher_match(matcher, json_string_to_mongory_value(pool, "{}")));
+  TEST_ASSERT_TRUE(mongory_matcher_match(matcher, json_string_to_mongory_value(pool, "{\"a\":{}}")));
+  TEST_ASSERT_TRUE(mongory_matcher_match(matcher, json_string_to_mongory_value(pool, "{\"a\":null}")));
+  TEST_ASSERT_TRUE(mongory_matcher_match(matcher, json_string_to_mongory_value(pool, "{\"a\":123}")));
+  TEST_ASSERT_TRUE(mongory_matcher_match(matcher, json_string_to_mongory_value(pool, "{\"a\":{\"b\":{}}}")));
+  TEST_ASSERT_FALSE(mongory_matcher_match(matcher, json_string_to_mongory_value(pool, "{\"a\":{\"b\":{\"c\":null}}}")));
+  TEST_ASSERT_FALSE(mongory_matcher_match(matcher, json_string_to_mongory_value(pool, "null")));
+
+  mongory_value *siblings = json_string_to_mongory_value(pool, "{\"a.b.c\":{\"$exists\":false},\"a.b.d\":{\"$exists\":false}}");
+  mongory_matcher *sm = mongory_matcher_new(pool, siblings, NULL);
+  TEST_ASSERT_NOT_NULL(sm);
+  TEST_ASSERT_TRUE(mongory_matcher_match(sm, json_string_to_mongory_value(pool, "{}")));
+  TEST_ASSERT_FALSE(mongory_matcher_match(sm, json_string_to_mongory_value(pool, "{\"a\":{\"b\":{\"c\":1}}}")));
+
+  mongory_value *em_cond = json_string_to_mongory_value(pool, "{\"items\":{\"$elemMatch\":{\"a.b\":{\"$exists\":false}}}}");
+  mongory_matcher *em = mongory_matcher_new(pool, em_cond, NULL);
+  TEST_ASSERT_NOT_NULL(em);
+  TEST_ASSERT_FALSE(mongory_matcher_match(em, json_string_to_mongory_value(pool, "{\"items\":[null]}")));
+  TEST_ASSERT_TRUE(mongory_matcher_match(em, json_string_to_mongory_value(pool, "{\"items\":[{}]}")));
+}
+
 int main(void) {
   UNITY_BEGIN();
   mongory_init();
@@ -94,6 +122,7 @@ int main(void) {
   RUN_TEST(test_present_matcher_true);
   RUN_TEST(test_present_matcher_false);
   RUN_TEST(test_present_matcher_invalid_condition);
+  RUN_TEST(test_nested_exists_false_missing_parents);
   mongory_cleanup();
   return UNITY_END();
 }

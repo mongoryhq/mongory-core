@@ -69,6 +69,7 @@ mongory_matcher *mongory_matcher_exists_new(mongory_memory_pool *pool, mongory_v
     return NULL;
   }
   matcher->priority = 2.0;
+  matcher->propagates_missing = !condition->data.b;
   return matcher;
 }
 

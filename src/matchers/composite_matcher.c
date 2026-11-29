@@ -38,6 +38,19 @@ static inline void mongory_matcher_attach_children_parent(mongory_composite_matc
   }
 }
 
+static inline bool mongory_matcher_any_propagates_missing(mongory_array *children) {
+  if (!children) {
+    return false;
+  }
+  for (size_t i = 0; i < children->count; i++) {
+    mongory_matcher *child = (mongory_matcher *)children->get(children, i);
+    if (child != NULL && child->propagates_missing) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * @brief Allocates and initializes a `mongory_composite_matcher` structure.
  *
@@ -318,6 +331,7 @@ mongory_matcher *mongory_matcher_condition_new(mongory_memory_pool *pool, mongor
     return NULL;
   }
   mongory_matcher_attach_children_parent(final_matcher, final_matcher->children);
+  final_matcher->base.propagates_missing = mongory_matcher_any_propagates_missing(final_matcher->children);
   final_matcher->base.match = mongory_matcher_and_match;
   final_matcher->base.original_match = mongory_matcher_and_match;
   final_matcher->base.name = mongory_string_cpy(pool, "And");
@@ -426,6 +440,7 @@ mongory_matcher *mongory_matcher_and_new(mongory_memory_pool *pool, mongory_valu
     return NULL;
   }
   mongory_matcher_attach_children_parent(final_matcher, final_matcher->children);
+  final_matcher->base.propagates_missing = mongory_matcher_any_propagates_missing(final_matcher->children);
   final_matcher->base.match = mongory_matcher_and_match;
   final_matcher->base.original_match = mongory_matcher_and_match;
   final_matcher->base.name = mongory_string_cpy(pool, "And");
@@ -530,6 +545,7 @@ mongory_matcher *mongory_matcher_or_new(mongory_memory_pool *pool, mongory_value
     return NULL;
   }
   mongory_matcher_attach_children_parent(final_matcher, final_matcher->children);
+  final_matcher->base.propagates_missing = mongory_matcher_any_propagates_missing(final_matcher->children);
   final_matcher->base.match = mongory_matcher_or_match;
   final_matcher->base.original_match = mongory_matcher_or_match;
   final_matcher->base.name = mongory_string_cpy(pool, "Or");
@@ -652,7 +668,10 @@ mongory_matcher *mongory_matcher_elem_match_new(mongory_memory_pool *pool, mongo
     return NULL;
   }
   mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, NULL};
-  if (!mongory_matcher_build_and_sub_matcher(elem_match_condition, &build_ctx)) {
+  size_t saved_field_depth = mongory_compile_budget_reset_field();
+  bool built = mongory_matcher_build_and_sub_matcher(elem_match_condition, &build_ctx);
+  mongory_compile_budget_restore_field(saved_field_depth);
+  if (!built) {
     mongory_compile_budget_leave_depth();
     return NULL;
   }
@@ -730,7 +749,10 @@ mongory_matcher *mongory_matcher_every_new(mongory_memory_pool *pool, mongory_va
     return NULL;
   }
   mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, NULL};
-  if (!mongory_matcher_build_and_sub_matcher(every_condition, &build_ctx)) {
+  size_t saved_field_depth = mongory_compile_budget_reset_field();
+  bool built = mongory_matcher_build_and_sub_matcher(every_condition, &build_ctx);
+  mongory_compile_budget_restore_field(saved_field_depth);
+  if (!built) {
     mongory_compile_budget_leave_depth();
     return NULL;
   }

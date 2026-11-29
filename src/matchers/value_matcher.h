@@ -31,6 +31,7 @@ typedef struct mongory_value_matcher {
 typedef struct mongory_field_matcher {
   mongory_value_matcher literal; /**< Base composite matcher structure. */
   char *field;                         /**< Name/index of the field to match. Copied string. */
+  bool is_nested;                      /**< True when enclosed by another field matcher (non-root). */
 } mongory_field_matcher;
 /**
  * @brief Creates a "field" matcher.

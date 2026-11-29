@@ -187,12 +187,19 @@ static inline mongory_matcher *mongory_matcher_value_delegate(mongory_memory_poo
  * @return True if the field's value matches the condition, false otherwise.
  */
 static inline bool mongory_matcher_field_match(mongory_matcher *matcher, mongory_value *value) {
-  if (!matcher || value == NULL) { // Cannot extract field from NULL.
+  if (!matcher) {
     return false;
   }
   mongory_field_matcher *field_matcher = (mongory_field_matcher *)matcher;
   if (!field_matcher->field)
     return false; // No field specified.
+
+  if (value == NULL) { // Cannot extract field from NULL.
+    if (field_matcher->is_nested && field_matcher->literal.base.propagates_missing) {
+      return mongory_matcher_value_match(matcher, NULL);
+    }
+    return false;
+  }
 
   mongory_value *field_value = NULL;
   char *field_key = field_matcher->field;
@@ -220,6 +227,9 @@ static inline bool mongory_matcher_field_match(mongory_matcher *matcher, mongory
       // so child matchers like $exists: false or $nin can evaluate MISSING.
     }
   } else {
+    if (field_matcher->is_nested && field_matcher->literal.base.propagates_missing) {
+      return mongory_matcher_value_match(matcher, NULL);
+    }
     return false; // Can only extract fields from tables or arrays.
   }
 
@@ -271,15 +281,19 @@ mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *fiel
   field_m->literal.base.condition = condition_for_field; // Original condition for the field
   field_m->literal.base.traverse = mongory_matcher_value_traverse;
   field_m->literal.base.extern_ctx = extern_ctx;
+  field_m->is_nested = mongory_compile_budget_in_field();
   // The 'left' child of the composite is the actual matcher for the field's value,
   // determined by the type of 'condition_for_field'.
+  mongory_compile_budget_enter_field();
   field_m->literal.delegate_matcher = mongory_matcher_value_delegate(pool, condition_for_field, extern_ctx);
+  mongory_compile_budget_leave_field();
   field_m->literal.implicit_array_matcher = NULL;
 
   if (field_m->literal.delegate_matcher == NULL) {
     // Failed to create the delegate matcher for the condition.
     return NULL;
   }
+  field_m->literal.base.propagates_missing = field_m->literal.delegate_matcher->propagates_missing;
   field_m->literal.base.priority = 1.0 + field_m->literal.delegate_matcher->priority;
   field_m->literal.base.parent = NULL;
   field_m->literal.delegate_matcher->parent = (mongory_matcher *)field_m;
