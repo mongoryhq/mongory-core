@@ -728,5 +728,33 @@
         "expected": false
       }
     ]
+  },
+  {
+    "description": "field-level empty $elemMatch needs a non-empty array",
+    "condition": {
+      "tags": {
+        "$elemMatch": {}
+      }
+    },
+    "records": [
+      {
+        "data": {
+          "tags": [
+            1
+          ]
+        },
+        "expected": true
+      },
+      {
+        "data": {
+          "tags": []
+        },
+        "expected": false
+      },
+      {
+        "data": {},
+        "expected": false
+      }
+    ]
   }
 ]

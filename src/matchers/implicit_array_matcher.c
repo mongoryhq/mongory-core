@@ -37,6 +37,7 @@
 typedef struct mongory_matcher_implicit_array_parse_table_context {
   mongory_table *parsed_table;     /**< Stores operator or indexed conditions. */
   mongory_table *elem_match_table; /**< Stores conditions for element matching. */
+  bool has_explicit_elem_match;    /**< An explicit $elemMatch was present, even if empty. */
 } mongory_matcher_implicit_array_parse_table_context;
 
 /**
@@ -78,6 +79,7 @@ static inline bool mongory_matcher_implicit_array_parse_table_foreach(char *key,
 
   if (strcmp(key, "$elemMatch") == 0 && value != NULL && value->type == MONGORY_TYPE_TABLE && value->data.t != NULL) {
     // Explicit $elemMatch: iterate its sub-table and add to elem_match_table
+    context->has_explicit_elem_match = true;
     mongory_table_merge(table_for_elem_match_conditions, value->data.t);
   } else if (mongory_is_elem_match_operator(key, value)) {
     // Element-level comparison operators apply to array elements via $elemMatch
@@ -116,7 +118,7 @@ static inline mongory_value *mongory_matcher_implicit_array_parse_table(mongory_
     return NULL;
   }
 
-  mongory_matcher_implicit_array_parse_table_context parse_ctx = {parsed_table, elem_match_sub_table};
+  mongory_matcher_implicit_array_parse_table_context parse_ctx = {parsed_table, elem_match_sub_table, false};
   mongory_table *original_condition_table = condition->data.t;
 
   original_condition_table->each(original_condition_table, &parse_ctx,
@@ -125,16 +127,16 @@ static inline mongory_value *mongory_matcher_implicit_array_parse_table(mongory_
     return NULL;
   }
 
-  if (elem_match_sub_table->count > 0) {
-    // If there were conditions for element matching, add them as an $elemMatch
-    // clause to the main parsed_table.
+  if (elem_match_sub_table->count > 0 || parse_ctx.has_explicit_elem_match) {
+    // If there were conditions for element matching (or an explicit, possibly
+    // empty $elemMatch, which still needs an element), add them as an
+    // $elemMatch clause to the main parsed_table.
     mongory_value *wrapped_elem = mongory_value_wrap_t(pool, elem_match_sub_table);
     if (!wrapped_elem || !parsed_table->set(parsed_table, "$elemMatch", wrapped_elem)) {
       return NULL;
     }
   }
-  // If elem_match_sub_table is empty, it's not added. The original parsed_table
-  // (which might contain $size etc.) is returned.
+  // Otherwise the parsed_table (which might contain $size etc.) is returned as is.
   return mongory_value_wrap_t(pool, parsed_table);
 }
 
