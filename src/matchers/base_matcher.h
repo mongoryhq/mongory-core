@@ -53,7 +53,6 @@ struct mongory_matcher {
   double priority;                           /**< The priority for this matcher. */
   mongory_matcher *parent;                   /**< Enclosing parent matcher for dynamic priority updates. */
   void *extern_ctx;                          /**< External context for the matcher. */
-  bool propagates_missing;                   /**< True if this matcher propagates missing/non-container parents to $exists: false. */
 };
 
 /**

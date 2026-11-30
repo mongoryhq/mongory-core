@@ -195,10 +195,8 @@ static inline bool mongory_matcher_field_match(mongory_matcher *matcher, mongory
     return false; // No field specified.
 
   if (value == NULL) { // Cannot extract field from NULL.
-    if (field_matcher->is_nested && field_matcher->literal.base.propagates_missing) {
-      return mongory_matcher_value_match(matcher, NULL);
-    }
-    return false;
+    // A nested field under a missing parent evaluates its condition against MISSING.
+    return field_matcher->is_nested ? mongory_matcher_value_match(matcher, NULL) : false;
   }
 
   mongory_value *field_value = NULL;
@@ -227,10 +225,8 @@ static inline bool mongory_matcher_field_match(mongory_matcher *matcher, mongory
       // so child matchers like $exists: false or $nin can evaluate MISSING.
     }
   } else {
-    if (field_matcher->is_nested && field_matcher->literal.base.propagates_missing) {
-      return mongory_matcher_value_match(matcher, NULL);
-    }
-    return false; // Can only extract fields from tables or arrays.
+    // Can only extract fields from tables or arrays; a nested field sees MISSING.
+    return field_matcher->is_nested ? mongory_matcher_value_match(matcher, NULL) : false;
   }
 
   // If the extracted field value is a pointer type that needs conversion
@@ -252,8 +248,8 @@ static inline bool mongory_matcher_field_match(mongory_matcher *matcher, mongory
   return mongory_matcher_value_match(matcher, field_value);
 }
 
-mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *field_name,
-                                           mongory_value *condition_for_field, void *extern_ctx) {
+static mongory_matcher *mongory_matcher_path_field_new(mongory_memory_pool *pool, char *field_name,
+                                                       mongory_value *condition_for_field, void *extern_ctx) {
   if (!MONGORY_VALIDATE_PTR(pool, field_name)) {
     return NULL;
   }
@@ -293,12 +289,164 @@ mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *fiel
     // Failed to create the delegate matcher for the condition.
     return NULL;
   }
-  field_m->literal.base.propagates_missing = field_m->literal.delegate_matcher->propagates_missing;
   field_m->literal.base.priority = 1.0 + field_m->literal.delegate_matcher->priority;
   field_m->literal.base.parent = NULL;
   field_m->literal.delegate_matcher->parent = (mongory_matcher *)field_m;
 
   return (mongory_matcher *)field_m;
+}
+
+// ============================================================================
+// Null Negation Lifting
+//
+// $ne: null and $nin with a null item on a field path (also when nested under
+// sub-field objects) compile to NOT of their positive form ($eq: null, $in)
+// over the whole path, so missing parents and arrays along the path behave as
+// in MongoDB. Other negations and operator arguments ($elemMatch, $and, ...)
+// are left as is.
+// ============================================================================
+
+static inline bool mongory_value_is_null(mongory_value *value) {
+  return value != NULL && value->type == MONGORY_TYPE_NULL;
+}
+
+static inline bool mongory_is_negation_operator(char *key, mongory_value *value) {
+  if (strcmp(key, "$ne") == 0) {
+    return mongory_value_is_null(value);
+  }
+  if (strcmp(key, "$nin") != 0 || value == NULL || value->type != MONGORY_TYPE_ARRAY || value->data.a == NULL) {
+    return false;
+  }
+  mongory_array *items = value->data.a;
+  for (size_t i = 0; i < items->count; i++) {
+    if (mongory_value_is_null(items->get(items, i))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool mongory_condition_has_negation(mongory_value *condition, size_t depth);
+
+typedef struct mongory_negation_scan_context {
+  size_t depth;
+  bool found;
+} mongory_negation_scan_context;
+
+static bool mongory_negation_scan_pair(char *key, mongory_value *value, void *acc) {
+  mongory_negation_scan_context *ctx = (mongory_negation_scan_context *)acc;
+  ctx->found = key[0] == '$' ? mongory_is_negation_operator(key, value)
+                             : mongory_condition_has_negation(value, ctx->depth + 1);
+  return !ctx->found;
+}
+
+// Read-only scan, so conditions without negations compile with no extra allocation.
+static bool mongory_condition_has_negation(mongory_value *condition, size_t depth) {
+  if (condition == NULL || condition->type != MONGORY_TYPE_TABLE || condition->data.t == NULL) {
+    return false;
+  }
+  size_t max_depth = mongory_max_depth_get();
+  if (max_depth > 0 && depth > max_depth) {
+    return false; // Too deep to compile anyway; the builder reports the depth error.
+  }
+  mongory_negation_scan_context ctx = {depth, false};
+  condition->data.t->each(condition->data.t, &ctx, mongory_negation_scan_pair);
+  return ctx.found;
+}
+
+static bool mongory_condition_split_negations(mongory_memory_pool *pool, mongory_value *condition, mongory_value **pos,
+                                              mongory_array *negs);
+
+typedef struct mongory_negation_split_context {
+  mongory_memory_pool *pool;
+  mongory_table *rest;
+  mongory_array *negs;
+} mongory_negation_split_context;
+
+static bool mongory_negation_split_pair(char *key, mongory_value *value, void *acc) {
+  mongory_negation_split_context *ctx = (mongory_negation_split_context *)acc;
+  mongory_memory_pool *pool = ctx->pool;
+  if (key[0] == '$') {
+    if (!mongory_is_negation_operator(key, value)) {
+      return ctx->rest->set(ctx->rest, key, value);
+    }
+    mongory_value *neg = MG_TABLE_WRAP(pool, 1, strcmp(key, "$ne") == 0 ? "$eq" : "$in", value);
+    return neg != NULL && pool->error == NULL && ctx->negs->push(ctx->negs, neg);
+  }
+  if (!mongory_condition_has_negation(value, 0)) {
+    return ctx->rest->set(ctx->rest, key, value);
+  }
+  // Sub-field negations are re-rooted at this field: {b: {$ne: null}} -> NOT {b: {$eq: null}}.
+  mongory_value *sub_pos = NULL;
+  mongory_array *sub_negs = mongory_array_new(pool);
+  if (sub_negs == NULL || !mongory_condition_split_negations(pool, value, &sub_pos, sub_negs)) {
+    return false;
+  }
+  for (size_t i = 0; i < sub_negs->count; i++) {
+    mongory_value *neg = MG_TABLE_WRAP(pool, 1, key, sub_negs->get(sub_negs, i));
+    if (neg == NULL || pool->error != NULL || !ctx->negs->push(ctx->negs, neg)) {
+      return false;
+    }
+  }
+  return sub_pos == NULL || ctx->rest->set(ctx->rest, key, sub_pos);
+}
+
+// Splits a table condition into its positive part (*pos, NULL when empty) and
+// the positive forms of its negations (appended to negs).
+static bool mongory_condition_split_negations(mongory_memory_pool *pool, mongory_value *condition, mongory_value **pos,
+                                              mongory_array *negs) {
+  if (!mongory_compile_ctx_enter_depth(pool)) {
+    return false;
+  }
+  mongory_table *rest = mongory_table_new(pool);
+  mongory_negation_split_context ctx = {pool, rest, negs};
+  bool ok = rest != NULL && condition->data.t->each(condition->data.t, &ctx, mongory_negation_split_pair);
+  mongory_compile_ctx_leave_depth();
+  if (!ok || pool->error != NULL) {
+    return false;
+  }
+  *pos = rest->count > 0 ? mongory_value_wrap_t(pool, rest) : NULL;
+  return rest->count == 0 || *pos != NULL;
+}
+
+static mongory_matcher *mongory_matcher_field_lift_negations(mongory_memory_pool *pool, char *field_name,
+                                                             mongory_value *condition, void *extern_ctx) {
+  // Outside a field (document root or $elemMatch element), the negation only
+  // matches records that can hold fields.
+  bool document_only = !mongory_compile_ctx_in_field();
+  mongory_value *pos = NULL;
+  mongory_array *negs = mongory_array_new(pool);
+  mongory_array *children = mongory_array_new(pool);
+  if (negs == NULL || children == NULL || !mongory_condition_split_negations(pool, condition, &pos, negs)) {
+    return NULL;
+  }
+  if (pos != NULL) {
+    mongory_matcher *positive = mongory_matcher_path_field_new(pool, field_name, pos, extern_ctx);
+    if (positive == NULL || !children->push(children, (mongory_value *)positive)) {
+      return NULL;
+    }
+  }
+  for (size_t i = 0; i < negs->count; i++) {
+    mongory_value *neg = negs->get(negs, i);
+    mongory_matcher *inner = mongory_matcher_path_field_new(pool, field_name, neg, extern_ctx);
+    mongory_matcher *not_matcher =
+        inner ? mongory_matcher_negation_new(pool, inner, neg, document_only, extern_ctx) : NULL;
+    if (not_matcher == NULL || !children->push(children, (mongory_value *)not_matcher)) {
+      return NULL;
+    }
+  }
+  if (children->count == 1) {
+    return (mongory_matcher *)children->get(children, 0);
+  }
+  return mongory_matcher_and_of_new(pool, children, condition, extern_ctx);
+}
+
+mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *field_name, mongory_value *condition_for_field,
+                                           void *extern_ctx) {
+  if (mongory_condition_has_negation(condition_for_field, 0)) {
+    return mongory_matcher_field_lift_negations(pool, field_name, condition_for_field, extern_ctx);
+  }
+  return mongory_matcher_path_field_new(pool, field_name, condition_for_field, extern_ctx);
 }
 
 /**

@@ -56,6 +56,7 @@ typedef struct mongory_in_set {
 typedef struct mongory_inclusion_matcher {
   mongory_matcher base;
   mongory_in_set *set;
+  bool has_null; // A null item also matches a missing value.
 } mongory_inclusion_matcher;
 
 static inline uint64_t mongory_fnv1a_64(const char *s, size_t len) {
@@ -361,11 +362,14 @@ static inline bool mongory_matcher_validate_array_condition(mongory_value *condi
 }
 
 static inline bool mongory_matcher_in_match(mongory_matcher *matcher, mongory_value *value_to_check) {
-  if (!value_to_check || !matcher->condition || !matcher->condition->data.a) {
+  mongory_inclusion_matcher *inc = (mongory_inclusion_matcher *)matcher;
+  if (!value_to_check) {
+    return inc->has_null;
+  }
+  if (!matcher->condition || !matcher->condition->data.a) {
     return false;
   }
 
-  mongory_inclusion_matcher *inc = (mongory_inclusion_matcher *)matcher;
   mongory_in_set *set = inc->set;
 
   if (set != NULL) {
@@ -437,6 +441,14 @@ static mongory_inclusion_matcher *mongory_inclusion_matcher_alloc(mongory_memory
   inc->set = NULL;
 
   mongory_array *cond_arr = condition->data.a;
+  inc->has_null = false;
+  for (size_t i = 0; i < cond_arr->count; i++) {
+    mongory_value *item = cond_arr->get(cond_arr, i);
+    if (item != NULL && item->type == MONGORY_TYPE_NULL) {
+      inc->has_null = true;
+      break;
+    }
+  }
   if (cond_arr->count >= MONGORY_IN_HASH_THRESHOLD) {
     inc->set = mongory_in_set_build(pool, cond_arr);
     if (!inc->set) {

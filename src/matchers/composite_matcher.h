@@ -133,6 +133,26 @@ mongory_composite_matcher *mongory_matcher_composite_new(mongory_memory_pool *po
 bool mongory_matcher_or_match(mongory_matcher *matcher, mongory_value *value);
 
 /**
+ * @brief Combines already-built sub-matchers with AND logic ("And" node).
+ * @return The And matcher, or NULL on failure.
+ */
+mongory_matcher *mongory_matcher_and_of_new(mongory_memory_pool *pool, mongory_array *sub_matchers, mongory_value *condition,
+                                            void *extern_ctx);
+
+/**
+ * @brief Creates a "Not" node that negates an already-built matcher.
+ *
+ * Used for null negations lifted to the field path. With `document_only`,
+ * a record that cannot hold fields (not a table or array) never matches.
+ *
+ * @param inner The matcher to negate (non-NULL).
+ * @param condition The positive condition shown by explain/trace.
+ * @return The Not matcher, or NULL on failure.
+ */
+mongory_matcher *mongory_matcher_negation_new(mongory_memory_pool *pool, mongory_matcher *inner, mongory_value *condition,
+                                              bool document_only, void *extern_ctx);
+
+/**
  * @brief Re-sorts a composite matcher's children by updated priority using
  * copy-on-write atomic publication safe for concurrent readers.
  */

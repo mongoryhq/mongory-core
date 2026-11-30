@@ -48,6 +48,8 @@ typedef struct mongory_field_matcher {
  * @param condition The `mongory_value` condition to apply to the field's value.
  * This condition is processed by `mongory_matcher_value_delegate` to determine
  * the actual sub-matcher (e.g., equality, regex, nested table condition).
+ * Null negations ($ne: null, $nin with a null item), also under sub-fields,
+ * are lifted into "Not" nodes wrapping the field of their positive form.
  * @return A new field matcher, or NULL on failure.
  */
 mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *field, mongory_value *condition, void *extern_ctx);

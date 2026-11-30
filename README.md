@@ -55,6 +55,10 @@ Build with `-DMONGORY_WITH_JSON=ON`, include `<mongory-core/adapters/json.h>`, a
 - **Performance**: priority-ordered short-circuiting, immutable type-bucketed O(1) hash lookup for `$in`/`$nin` (`>= 16` items), and shallow adapter interfaces so host runtimes (`PyObject*`, Ruby `VALUE`, `yyjson`) avoid deep copying.
 - **Limitations**: `mongory-core` is a pure predicate matcher (no aggregation pipeline, no storage engine) and is regex-engine agnostic: callers supply a regex callback (e.g., PCRE2, Oniguruma, RE2, or host-language regex) when `$regex` is needed.
 
+### Differences from MongoDB
+
+Mongory is MongoDB-style, not MongoDB-compatible. A nested object condition matches a subset of fields (use `$eq` for an exact document), several comparisons on one array field must hold for the same element, and negative indexes count from the end of an array. `$every`, `$present`, field-level `$and`/`$or`/`$nor`, and `$size` with operators are Mongory extensions. Full list with examples: [Differences from MongoDB](https://github.com/mongoryhq/mongory-spec/blob/main/docs/mongodb-differences.md).
+
 ## Performance Snapshot
 
 - **Raw JSON shallow adapter (`yyjson`)**: filters wide 20+ field JSON records in **`207.0 ns/rec`**, **`6.30x` faster** than eager full conversion (`deep_convert`).

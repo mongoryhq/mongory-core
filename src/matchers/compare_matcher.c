@@ -50,7 +50,8 @@ static inline mongory_matcher *mongory_matcher_compare_new(mongory_memory_pool *
  *
  * Compares the input `value` with the matcher's `condition` using the
  * polymorphic `comp` function of the value. If `value` is an array, also
- * checks if any element in the array is equal to `condition`.
+ * checks if any element in the array is equal to `condition`. A null
+ * condition also matches a missing value (NULL), as in MongoDB.
  *
  * @param matcher The equality matcher instance.
  * @param value The value to check.
@@ -58,7 +59,9 @@ static inline mongory_matcher *mongory_matcher_compare_new(mongory_memory_pool *
  * is equal to `matcher->condition`; false otherwise.
  */
 static inline bool mongory_matcher_equal_match(mongory_matcher *matcher, mongory_value *value) {
-  if (!value || !value->comp || !matcher->condition)
+  if (!value) // MISSING equals only a null condition.
+    return matcher->condition && matcher->condition->type == MONGORY_TYPE_NULL;
+  if (!value->comp || !matcher->condition)
     return false; // Invalid inputs
   int result = value->comp(value, matcher->condition);
   if (result == 0) {
@@ -102,7 +105,9 @@ mongory_matcher *mongory_matcher_equal_new(mongory_memory_pool *pool, mongory_va
  * array) is equal to `matcher->condition`.
  */
 static inline bool mongory_matcher_not_equal_match(mongory_matcher *matcher, mongory_value *value) {
-  if (!value || !value->comp || !matcher->condition)
+  if (!value) // MISSING equals a null condition, so $ne: null fails on it.
+    return !(matcher->condition && matcher->condition->type == MONGORY_TYPE_NULL);
+  if (!value->comp || !matcher->condition)
     return true; // Invalid inputs, treat as "not equal"
   int result = value->comp(value, matcher->condition);
   if (result == 0) {
