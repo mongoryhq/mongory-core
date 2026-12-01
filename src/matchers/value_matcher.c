@@ -417,17 +417,20 @@ static inline bool mongory_matcher_not_match(mongory_matcher *matcher, mongory_v
   return !mongory_matcher_value_match(matcher, value);
 }
 
-mongory_matcher *mongory_matcher_not_new(mongory_memory_pool *pool, mongory_value *condition_to_negate, void *extern_ctx) {
+static mongory_matcher *mongory_matcher_value_wrapper_new(mongory_memory_pool *pool, mongory_value *condition,
+                                                          void *extern_ctx, const char *name,
+                                                          mongory_matcher_match_func match_fn, double base_prio,
+                                                          double prio_scale) {
   if (!mongory_validate_pool(pool) || !mongory_compile_ctx_enter_depth(pool)) {
     return NULL;
   }
   mongory_value_matcher *literal = (mongory_value_matcher *)mongory_matcher_alloc_init(
-      pool, sizeof(mongory_value_matcher), condition_to_negate, extern_ctx, mongory_matcher_not_match,
-      mongory_matcher_value_traverse, "Not", 2.0);
+      pool, sizeof(mongory_value_matcher), condition, extern_ctx, match_fn, mongory_matcher_value_traverse, name,
+      base_prio);
   if (literal) {
-    literal->delegate_matcher = mongory_matcher_value_delegate(pool, condition_to_negate, extern_ctx);
+    literal->delegate_matcher = mongory_matcher_value_delegate(pool, condition, extern_ctx);
     if (literal->delegate_matcher) {
-      literal->base.priority = 2.0 + literal->delegate_matcher->priority;
+      literal->base.priority = base_prio + literal->delegate_matcher->priority * prio_scale;
       literal->delegate_matcher->parent = (mongory_matcher *)literal;
     } else {
       literal = NULL;
@@ -435,6 +438,11 @@ mongory_matcher *mongory_matcher_not_new(mongory_memory_pool *pool, mongory_valu
   }
   mongory_compile_ctx_leave_depth();
   return (mongory_matcher *)literal;
+}
+
+mongory_matcher *mongory_matcher_not_new(mongory_memory_pool *pool, mongory_value *condition_to_negate, void *extern_ctx) {
+  return mongory_matcher_value_wrapper_new(pool, condition_to_negate, extern_ctx, "Not", mongory_matcher_not_match,
+                                           2.0, 1.0);
 }
 
 /**
@@ -459,22 +467,7 @@ static inline bool mongory_matcher_size_match(mongory_matcher *matcher, mongory_
 }
 
 mongory_matcher *mongory_matcher_size_new(mongory_memory_pool *pool, mongory_value *size_condition, void *extern_ctx) {
-  if (!mongory_validate_pool(pool) || !mongory_compile_ctx_enter_depth(pool)) {
-    return NULL;
-  }
-  mongory_value_matcher *literal = (mongory_value_matcher *)mongory_matcher_alloc_init(
-      pool, sizeof(mongory_value_matcher), size_condition, extern_ctx, mongory_matcher_size_match,
-      mongory_matcher_value_traverse, "Size", 1.0);
-  if (literal) {
-    literal->delegate_matcher = mongory_matcher_value_delegate(pool, size_condition, extern_ctx);
-    if (literal->delegate_matcher) {
-      literal->base.priority = 1.0 + (literal->delegate_matcher->priority / 2.0);
-      literal->delegate_matcher->parent = (mongory_matcher *)literal;
-    } else {
-      literal = NULL;
-    }
-  }
-  mongory_compile_ctx_leave_depth();
-  return (mongory_matcher *)literal;
+  return mongory_matcher_value_wrapper_new(pool, size_condition, extern_ctx, "Size", mongory_matcher_size_match,
+                                           1.0, 0.5);
 }
 

@@ -7,7 +7,6 @@
 #include "composite_matcher.h"
 #include "external_matcher.h"
 #include "../foundations/config_private.h"  // For mongory_matcher_build_func_get
-#include "../foundations/array_private.h"   // For mongory_array_sort_by
 #include "../foundations/memory_pool_private.h" // For atomic children load/store
 #include "../foundations/string_buffer.h"   // For mongory_string_buffer_new
 #include "base_matcher.h"                   // For mongory_matcher_always_true_new, etc.
@@ -22,34 +21,47 @@
 #include <stdio.h>        // For sprintf
 #include <string.h>       // For strcmp
 
-// Forward declaration.
-double mongory_matcher_calculate_priority(mongory_array *sub_matchers);
-mongory_array *mongory_matcher_sort_matchers(mongory_array *sub_matchers);
+static mongory_array *mongory_matcher_sort_matchers(mongory_array *sub_matchers);
 
-static inline void mongory_matcher_attach_children_parent(mongory_composite_matcher *parent, mongory_array *children) {
-  if (!parent || !children) {
-    return;
+static double mongory_matcher_calculate_priority(mongory_array *sub_matchers) {
+  if (!sub_matchers) {
+    return 0.0;
   }
-  for (size_t i = 0; i < children->count; i++) {
-    mongory_matcher *child = (mongory_matcher *)children->get(children, i);
-    if (child != NULL) {
-      child->parent = (mongory_matcher *)parent;
-    }
+  double priority = 0.0;
+  for (size_t i = 0; i < sub_matchers->count; i++) {
+    priority += ((mongory_matcher *)sub_matchers->get(sub_matchers, i))->priority;
   }
+  return priority;
 }
 
-/**
- * @brief Allocates and initializes a `mongory_composite_matcher` structure.
- *
- * Initializes the base matcher part and sets child pointers (`left`, `right`)
- * to NULL. The specific `match` function and child matchers must be set by the
- * derived composite matcher's constructor.
- *
- * @param pool The memory pool for allocation.
- * @param condition The condition value for this composite matcher.
- * @return mongory_composite_matcher* Pointer to the new matcher, or NULL on
- * failure.
- */
+static mongory_matcher *mongory_matcher_composite_finalize(mongory_memory_pool *pool, mongory_array *sub_matchers,
+                                                           mongory_value *condition, void *extern_ctx, const char *name,
+                                                           mongory_matcher_match_func match_fn, double base_priority,
+                                                           double priority_scale) {
+  mongory_composite_matcher *composite = mongory_matcher_composite_new(pool, condition, extern_ctx);
+  if (composite == NULL) {
+    return NULL;
+  }
+  composite->children = mongory_matcher_sort_matchers(sub_matchers);
+  if (composite->children == NULL) {
+    return NULL;
+  }
+  for (size_t i = 0; i < composite->children->count; i++) {
+    mongory_matcher *child = (mongory_matcher *)composite->children->get(composite->children, i);
+    if (child != NULL) {
+      child->parent = (mongory_matcher *)composite;
+    }
+  }
+  composite->base.match = match_fn;
+  composite->base.original_match = match_fn;
+  composite->base.name = mongory_string_cpy(pool, (char *)name);
+  if (composite->base.name == NULL) {
+    return NULL;
+  }
+  composite->base.priority = base_priority + priority_scale * mongory_matcher_calculate_priority(sub_matchers);
+  return (mongory_matcher *)composite;
+}
+
 // ============================================================================
 // Core Composite Matcher Functions
 // ============================================================================
@@ -59,19 +71,8 @@ mongory_composite_matcher *mongory_matcher_composite_new(mongory_memory_pool *po
       NULL, 2.0);
 }
 
-/**
- * @brief Match function for an AND logical operation.
- *
- * Evaluates to true if both `left` and `right` child matchers (if they exist)
- * evaluate to true. If a child does not exist, it's considered true for this
- * operation.
- *
- * @param matcher Pointer to the composite AND matcher.
- * @param value The value to evaluate.
- * @return True if all child conditions are met, false otherwise.
- */
 // ============================================================================
-// Logical Operator Match Functions (AND, OR)
+// Logical Operator Match Functions (AND, OR, NOR)
 // ============================================================================
 static inline bool mongory_matcher_and_match(mongory_matcher *matcher, mongory_value *value) {
   if (!matcher) {
@@ -82,84 +83,45 @@ static inline bool mongory_matcher_and_match(mongory_matcher *matcher, mongory_v
   if (!children) {
     return false;
   }
-  int total = (int)children->count;
-  for (int i = 0; i < total; i++) {
+  for (size_t i = 0; i < children->count; i++) {
     mongory_matcher *child = (mongory_matcher *)children->get(children, i);
     if (!child || !child->match || !child->match(child, value)) {
-      return false;
-    }
-  }
-  return true; // Both matched (or didn't exist, which is fine for AND).
-}
-
-/**
- * @brief Match function for an OR logical operation.
- *
- * Evaluates to true if either the `left` or `right` child matcher (if they
- * exist) evaluates to true. If a child does not exist, it's considered false
- * for this operation.
- *
- * @param matcher Pointer to the composite OR matcher.
- * @param value The value to evaluate.
- * @return True if any child condition is met, false otherwise.
- */
-bool mongory_matcher_or_match(mongory_matcher *matcher, mongory_value *value) {
-  if (!matcher) {
-    return false;
-  }
-  mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
-  mongory_array *children = mongory_atomic_load_ptr_acquire(&composite->children);
-  if (!children) {
-    return false;
-  }
-  int total = (int)children->count;
-  for (int i = 0; i < total; i++) {
-    mongory_matcher *child = (mongory_matcher *)children->get(children, i);
-    if (child && child->match && child->match(child, value)) {
-      return true;
-    }
-  }
-  return false; // Neither matched (or children didn't exist).
-}
-
-static inline bool mongory_matcher_nor_match(mongory_matcher *matcher, mongory_value *value) {
-  if (!matcher) {
-    return false;
-  }
-  mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
-  mongory_array *children = mongory_atomic_load_ptr_acquire(&composite->children);
-  if (!children) {
-    return false;
-  }
-  int total = (int)children->count;
-  for (int i = 0; i < total; i++) {
-    mongory_matcher *child = (mongory_matcher *)children->get(children, i);
-    if (child && child->match && child->match(child, value)) {
       return false;
     }
   }
   return true;
 }
 
+static inline bool mongory_matcher_disjunction_match(mongory_matcher *matcher, mongory_value *value, bool invert) {
+  if (!matcher) {
+    return false;
+  }
+  mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
+  mongory_array *children = mongory_atomic_load_ptr_acquire(&composite->children);
+  if (!children) {
+    return false;
+  }
+  for (size_t i = 0; i < children->count; i++) {
+    mongory_matcher *child = (mongory_matcher *)children->get(children, i);
+    if (child && child->match && child->match(child, value)) {
+      return !invert;
+    }
+  }
+  return invert;
+}
+
+bool mongory_matcher_or_match(mongory_matcher *matcher, mongory_value *value) {
+  return mongory_matcher_disjunction_match(matcher, value, false);
+}
+
+static inline bool mongory_matcher_nor_match(mongory_matcher *matcher, mongory_value *value) {
+  return mongory_matcher_disjunction_match(matcher, value, true);
+}
+
 mongory_matcher *mongory_matcher_and_of_new(mongory_memory_pool *pool, mongory_array *sub_matchers, mongory_value *condition,
                                             void *extern_ctx) {
-  mongory_composite_matcher *final_matcher = mongory_matcher_composite_new(pool, condition, extern_ctx);
-  if (final_matcher == NULL) {
-    return NULL;
-  }
-  final_matcher->children = mongory_matcher_sort_matchers(sub_matchers);
-  if (final_matcher->children == NULL) {
-    return NULL;
-  }
-  mongory_matcher_attach_children_parent(final_matcher, final_matcher->children);
-  final_matcher->base.match = mongory_matcher_and_match;
-  final_matcher->base.original_match = mongory_matcher_and_match;
-  final_matcher->base.name = mongory_string_cpy(pool, "And");
-  if (final_matcher->base.name == NULL) {
-    return NULL;
-  }
-  final_matcher->base.priority += mongory_matcher_calculate_priority(sub_matchers);
-  return (mongory_matcher *)final_matcher;
+  return mongory_matcher_composite_finalize(pool, sub_matchers, condition, extern_ctx, "And", mongory_matcher_and_match,
+                                            2.0, 1.0);
 }
 
 // A record that cannot hold fields: a field path never resolves on it.
@@ -395,432 +357,188 @@ static inline bool mongory_matcher_build_and_sub_matcher(mongory_value *and_sub_
  * @return A new $and matcher, or NULL on failure.
  */
 mongory_matcher *mongory_matcher_and_new(mongory_memory_pool *pool, mongory_value *and_condition, void *extern_ctx) {
-  if (!MONGORY_VALIDATE_ARRAY(pool, and_condition)) {
-    return NULL;
-  }
-  if (!mongory_compile_ctx_enter_depth(pool)) {
+  if (!MONGORY_VALIDATE_ARRAY(pool, and_condition) || !mongory_compile_ctx_enter_depth(pool)) {
     return NULL;
   }
 
+  mongory_matcher *res = NULL;
   mongory_array *array_of_tables = and_condition->data.a;
   if (array_of_tables->count == 0) {
-    mongory_matcher *res = mongory_matcher_always_true_new(pool, and_condition, extern_ctx); // $and:[] is true
-    mongory_compile_ctx_leave_depth();
-    return res;
-  }
-  mongory_value *sub_condition_of_and_condition = array_of_tables->get(array_of_tables, 0);
-
-  if (!MONGORY_VALIDATE_TABLE(pool, sub_condition_of_and_condition)) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
+    res = mongory_matcher_always_true_new(pool, and_condition, extern_ctx);
+    goto done;
   }
 
   mongory_array *sub_matchers = mongory_array_new(pool);
   if (sub_matchers == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
+    goto done;
   }
 
-  // Context for building matchers from EACH table within the $and array.
   mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, NULL};
-  // Iterate through the array of tables provided in the $and condition.
-  // mongory_matcher_build_and_sub_matcher will then iterate keys of EACH table.
-  int total = (int)array_of_tables->count;
-  for (int i = 0; i < total; i++) {
-    mongory_value *table = array_of_tables->get(array_of_tables, i);
-    if (!mongory_matcher_build_and_sub_matcher(table, &build_ctx)) {
-      mongory_compile_ctx_leave_depth();
-      return NULL; // Failure during sub-matcher construction.
+  for (size_t i = 0; i < array_of_tables->count; i++) {
+    if (!mongory_matcher_build_and_sub_matcher(array_of_tables->get(array_of_tables, i), &build_ctx)) {
+      goto done;
     }
   }
 
   if (sub_matchers->count == 0) {
-    mongory_matcher *res = mongory_matcher_always_true_new(pool, and_condition, extern_ctx);
-    mongory_compile_ctx_leave_depth();
-    return res;
+    res = mongory_matcher_always_true_new(pool, and_condition, extern_ctx);
+  } else if (sub_matchers->count == 1) {
+    res = (mongory_matcher *)sub_matchers->get(sub_matchers, 0);
+  } else {
+    res = mongory_matcher_and_of_new(pool, sub_matchers, and_condition, extern_ctx);
   }
 
-  if (sub_matchers->count == 1) {
-    mongory_matcher *res = (mongory_matcher *)sub_matchers->get(sub_matchers, 0);
-    mongory_compile_ctx_leave_depth();
-    return res;
-  }
-
-  mongory_matcher *res = mongory_matcher_and_of_new(pool, sub_matchers, and_condition, extern_ctx);
+done:
   mongory_compile_ctx_leave_depth();
   return res;
 }
 
-/**
- * @brief Callback for $or constructor. Each element in the $or array is a
- * complete table condition, which is turned into a single matcher. These
- * "table condition matchers" are then ORed.
- * @param condition_table A `mongory_value` (table) from the $or array.
- * @param acc Pointer to `mongory_matcher_table_build_sub_matcher_context`.
- * The `matchers` array in context will store the result of
- * `mongory_matcher_condition_new`.
- * @return True if successful, false otherwise.
- */
-static inline bool mongory_matcher_build_or_sub_matcher(mongory_value *condition_table, void *acc) {
-  mongory_matcher_table_build_sub_matcher_context *ctx = (mongory_matcher_table_build_sub_matcher_context *)acc;
-  mongory_memory_pool *pool_for_new_matchers = ctx->pool;
-  mongory_array *array_to_store_table_matchers = ctx->matchers;
-
-  // Each 'condition_table' is a complete query object for one branch of the OR.
-  // So, create a full table_cond_new matcher for it.
-  mongory_matcher *table_level_matcher = mongory_matcher_condition_new(pool_for_new_matchers, condition_table, ctx->extern_ctx);
-  if (table_level_matcher == NULL) {
-    return false; // Failed to create a matcher for this OR branch.
-  }
-  if (!array_to_store_table_matchers->push(array_to_store_table_matchers, (mongory_value *)table_level_matcher)) {
-    return false;
-  }
-  return true;
-}
-
-/**
- * @brief Creates an "OR" ($or) matcher from an array of condition tables.
- * @param pool Memory pool for allocations.
- *
- * The `$or` operator takes an array of query documents. For each document in
- * the array, this function creates a complete sub-matcher (using
- * `table_cond_new`). It then combines these top-level sub-matchers into an
- * OR-connected tree. This is different from `$and`, which flattens the list.
- *
- * @param pool Memory pool for allocations.
- * @param condition A `mongory_value` array of table conditions.
- * @return A new $or matcher, or NULL on failure.
- */
-mongory_matcher *mongory_matcher_or_new(mongory_memory_pool *pool, mongory_value *or_condition, void *extern_ctx) {
-  if (!MONGORY_VALIDATE_ARRAY(pool, or_condition)) {
+static mongory_matcher *mongory_matcher_branch_list_new(mongory_memory_pool *pool, mongory_value *condition,
+                                                        void *extern_ctx, const char *name,
+                                                        mongory_matcher_match_func match_fn, bool empty_is_true,
+                                                        bool unwrap_single) {
+  if (!MONGORY_VALIDATE_ARRAY(pool, condition) || !mongory_compile_ctx_enter_depth(pool)) {
     return NULL;
   }
-  if (!mongory_compile_ctx_enter_depth(pool)) {
-    return NULL;
-  }
-  mongory_array *array_of_tables = or_condition->data.a;
+
+  mongory_matcher *res = NULL;
+  mongory_array *array_of_tables = condition->data.a;
   if (array_of_tables->count == 0) {
-    mongory_matcher *res = mongory_matcher_always_false_new(pool, or_condition, extern_ctx); // $or:[] is false
-    mongory_compile_ctx_leave_depth();
-    return res;
-  }
-  mongory_value *sub_condition_of_or_condition = array_of_tables->get(array_of_tables, 0);
-  if (!MONGORY_VALIDATE_TABLE(pool, sub_condition_of_or_condition)) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
+    res = empty_is_true ? mongory_matcher_always_true_new(pool, condition, extern_ctx)
+                        : mongory_matcher_always_false_new(pool, condition, extern_ctx);
+    goto done;
   }
 
   mongory_array *sub_matchers = mongory_array_new(pool);
   if (sub_matchers == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
+    goto done;
   }
 
-  mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, NULL};
-  int total = (int)array_of_tables->count;
-  for (int i = 0; i < total; i++) {
-    mongory_value *table = array_of_tables->get(array_of_tables, i);
-    if (!mongory_matcher_build_or_sub_matcher(table, &build_ctx)) {
-      mongory_compile_ctx_leave_depth();
-      return NULL; // Failure building one of the OR branches
+  for (size_t i = 0; i < array_of_tables->count; i++) {
+    mongory_matcher *branch =
+        mongory_matcher_condition_new(pool, array_of_tables->get(array_of_tables, i), extern_ctx);
+    if (branch == NULL || !sub_matchers->push(sub_matchers, (mongory_value *)branch)) {
+      goto done;
     }
   }
 
-  if (sub_matchers->count == 1) {
-    mongory_matcher *res = (mongory_matcher *)sub_matchers->get(sub_matchers, 0);
-    mongory_compile_ctx_leave_depth();
-    return res;
+  if (unwrap_single && sub_matchers->count == 1) {
+    res = (mongory_matcher *)sub_matchers->get(sub_matchers, 0);
+  } else {
+    res = mongory_matcher_composite_finalize(pool, sub_matchers, condition, extern_ctx, name, match_fn, 2.0, 1.0);
   }
 
-  mongory_composite_matcher *final_matcher = mongory_matcher_composite_new(pool, or_condition, extern_ctx);
-  if (final_matcher == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  final_matcher->children = mongory_matcher_sort_matchers(sub_matchers);
-  if (final_matcher->children == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  mongory_matcher_attach_children_parent(final_matcher, final_matcher->children);
-  final_matcher->base.match = mongory_matcher_or_match;
-  final_matcher->base.original_match = mongory_matcher_or_match;
-  final_matcher->base.name = mongory_string_cpy(pool, "Or");
-  if (final_matcher->base.name == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  final_matcher->base.priority += mongory_matcher_calculate_priority(sub_matchers);
+done:
   mongory_compile_ctx_leave_depth();
-  return (mongory_matcher *)final_matcher;
+  return res;
+}
+
+mongory_matcher *mongory_matcher_or_new(mongory_memory_pool *pool, mongory_value *or_condition, void *extern_ctx) {
+  return mongory_matcher_branch_list_new(pool, or_condition, extern_ctx, "Or", mongory_matcher_or_match, false, true);
 }
 
 mongory_matcher *mongory_matcher_nor_new(mongory_memory_pool *pool, mongory_value *nor_condition, void *extern_ctx) {
-  if (!MONGORY_VALIDATE_ARRAY(pool, nor_condition)) {
-    return NULL;
-  }
-  if (!mongory_compile_ctx_enter_depth(pool)) {
-    return NULL;
-  }
-  mongory_array *array_of_tables = nor_condition->data.a;
-  if (array_of_tables->count == 0) {
-    mongory_matcher *res = mongory_matcher_always_true_new(pool, nor_condition, extern_ctx); // $nor:[] is true
-    mongory_compile_ctx_leave_depth();
-    return res;
-  }
-  mongory_value *first = array_of_tables->get(array_of_tables, 0);
-  if (!MONGORY_VALIDATE_TABLE(pool, first)) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-
-  mongory_array *sub_matchers = mongory_array_new(pool);
-  if (sub_matchers == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-
-  mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, NULL};
-  int total = (int)array_of_tables->count;
-  for (int i = 0; i < total; i++) {
-    mongory_value *table = array_of_tables->get(array_of_tables, i);
-    if (!mongory_matcher_build_or_sub_matcher(table, &build_ctx)) {
-      mongory_compile_ctx_leave_depth();
-      return NULL;
-    }
-  }
-
-  mongory_composite_matcher *final_matcher = mongory_matcher_composite_new(pool, nor_condition, extern_ctx);
-  if (final_matcher == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  final_matcher->children = mongory_matcher_sort_matchers(sub_matchers);
-  if (final_matcher->children == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  mongory_matcher_attach_children_parent(final_matcher, final_matcher->children);
-  final_matcher->base.match = mongory_matcher_nor_match;
-  final_matcher->base.original_match = mongory_matcher_nor_match;
-  final_matcher->base.name = mongory_string_cpy(pool, "Nor");
-  if (final_matcher->base.name == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  final_matcher->base.priority += mongory_matcher_calculate_priority(sub_matchers);
-  mongory_compile_ctx_leave_depth();
-  return (mongory_matcher *)final_matcher;
+  return mongory_matcher_branch_list_new(pool, nor_condition, extern_ctx, "Nor", mongory_matcher_nor_match, true, false);
 }
 
-/**
- * @brief Match function for $elemMatch.
- * Checks if any element in the input array `value` matches the condition
- * stored in `composite->children`.
- * @param matcher The $elemMatch composite matcher.
- * @param value_to_check The input value, expected to be an array.
- * @return True if `value_to_check` is an array and at least one of its elements
- * matches.
- */
 // ============================================================================
 // Array-based Match Functions ($elemMatch, $every)
 // ============================================================================
-static inline bool mongory_matcher_elem_match_match(mongory_matcher *matcher, mongory_value *elem_match_target) {
-  if (!matcher || elem_match_target == NULL || elem_match_target->type != MONGORY_TYPE_ARRAY ||
-      elem_match_target->data.a == NULL) {
-    return false; // $elemMatch applies to valid arrays.
-  }
-  mongory_array *target_array = elem_match_target->data.a;
-  if (target_array->count == 0)
-    return false; // Empty array cannot have a matching element.
-
-  int total = (int)target_array->count;
-  for (int i = 0; i < total; i++) {
-    mongory_value *value = target_array->get(target_array, i);
-    if (mongory_matcher_and_match(matcher, value)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * @brief Creates an $elemMatch matcher.
- * The `condition` (a table) is used to create a sub-matcher
- * (`composite->left`) which is then applied to each element of an input array.
- * @param pool Memory pool for allocations.
- * @param condition The table condition for matching array elements.
- * @return A new $elemMatch matcher, or NULL on failure.
- */
-mongory_matcher *mongory_matcher_elem_match_new(mongory_memory_pool *pool, mongory_value *elem_match_condition, void *extern_ctx) {
-  if (!MONGORY_VALIDATE_TABLE(pool, elem_match_condition)) {
-    return NULL;
-  }
-  if (!mongory_compile_ctx_enter_depth(pool)) {
-    return NULL;
-  }
-  mongory_array *sub_matchers = mongory_array_new(pool);
-  if (sub_matchers == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, NULL};
-  size_t saved_field_depth = mongory_compile_ctx_reset_field();
-  bool built = mongory_matcher_build_and_sub_matcher(elem_match_condition, &build_ctx);
-  mongory_compile_ctx_restore_field(saved_field_depth);
-  if (!built) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-
-  mongory_composite_matcher *composite = mongory_matcher_composite_new(pool, elem_match_condition, extern_ctx);
-  if (composite == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-
-  composite->children = mongory_matcher_sort_matchers(sub_matchers);
-  if (composite->children == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  mongory_matcher_attach_children_parent(composite, composite->children);
-  composite->base.match = mongory_matcher_elem_match_match;
-  composite->base.original_match = mongory_matcher_elem_match_match;
-  composite->base.name = mongory_string_cpy(pool, "ElemMatch");
-  if (composite->base.name == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  composite->base.priority = 8.0 + 2.0 * mongory_matcher_calculate_priority(sub_matchers);
-  mongory_compile_ctx_leave_depth();
-  return (mongory_matcher *)composite;
-}
-
-/**
- * @brief Match function for $every.
- * Checks if all elements in the input array `value` match the condition
- * stored in `composite->children`.
- * @param matcher The $every composite matcher.
- * @param value_to_check The input value, expected to be an array.
- * @return True if `value_to_check` is an array and all its elements match (or
- * if array is empty).
- */
-static inline bool mongory_matcher_every_match(mongory_matcher *matcher, mongory_value *every_match_target) {
-  if (!matcher || every_match_target == NULL || every_match_target->type != MONGORY_TYPE_ARRAY ||
-      every_match_target->data.a == NULL) {
+static inline bool mongory_matcher_array_elem_match(mongory_matcher *matcher, mongory_value *target, bool stop_on) {
+  if (!matcher || target == NULL || target->type != MONGORY_TYPE_ARRAY || target->data.a == NULL ||
+      target->data.a->count == 0) {
     return false;
   }
-  mongory_array *target_array = every_match_target->data.a;
-  if (target_array->count == 0)
-    return false; // Non-empty array must have at least one element.
-
-  int total = (int)target_array->count;
-  for (int i = 0; i < total; i++) {
-    mongory_value *value = target_array->get(target_array, i);
-    if (!mongory_matcher_and_match(matcher, value)) {
-      return false;
+  mongory_array *target_array = target->data.a;
+  for (size_t i = 0; i < target_array->count; i++) {
+    if (mongory_matcher_and_match(matcher, target_array->get(target_array, i)) == stop_on) {
+      return stop_on;
     }
   }
-  return true;
+  return !stop_on;
 }
 
-/**
- * @brief Creates an $every matcher.
- * The `condition` (a table) is used to create a sub-matcher
- * (`composite->left`) which is then applied to each element of an input array.
- * @param pool Memory pool for allocations.
- * @param condition The table condition for matching array elements.
- * @return A new $every matcher, or NULL on failure.
- */
-mongory_matcher *mongory_matcher_every_new(mongory_memory_pool *pool, mongory_value *every_condition, void *extern_ctx) {
-  if (!MONGORY_VALIDATE_TABLE(pool, every_condition)) {
+static inline bool mongory_matcher_elem_match_match(mongory_matcher *matcher, mongory_value *elem_match_target) {
+  return mongory_matcher_array_elem_match(matcher, elem_match_target, true);
+}
+
+static inline bool mongory_matcher_every_match(mongory_matcher *matcher, mongory_value *every_match_target) {
+  return mongory_matcher_array_elem_match(matcher, every_match_target, false);
+}
+
+static mongory_matcher *mongory_matcher_array_elem_new(mongory_memory_pool *pool, mongory_value *condition,
+                                                       void *extern_ctx, const char *name,
+                                                       mongory_matcher_match_func match_fn) {
+  if (!MONGORY_VALIDATE_TABLE(pool, condition) || !mongory_compile_ctx_enter_depth(pool)) {
     return NULL;
   }
-  if (!mongory_compile_ctx_enter_depth(pool)) {
-    return NULL;
-  }
+
+  mongory_matcher *res = NULL;
   mongory_array *sub_matchers = mongory_array_new(pool);
   if (sub_matchers == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
+    goto done;
   }
+
   mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, NULL};
   size_t saved_field_depth = mongory_compile_ctx_reset_field();
-  bool built = mongory_matcher_build_and_sub_matcher(every_condition, &build_ctx);
+  bool built = mongory_matcher_build_and_sub_matcher(condition, &build_ctx);
   mongory_compile_ctx_restore_field(saved_field_depth);
   if (!built) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
+    goto done;
   }
 
-  mongory_composite_matcher *composite = mongory_matcher_composite_new(pool, every_condition, extern_ctx);
-  if (composite == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
+  res = mongory_matcher_composite_finalize(pool, sub_matchers, condition, extern_ctx, name, match_fn, 8.0, 2.0);
 
-  composite->children = mongory_matcher_sort_matchers(sub_matchers);
-  if (composite->children == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  mongory_matcher_attach_children_parent(composite, composite->children);
-  composite->base.match = mongory_matcher_every_match;
-  composite->base.original_match = mongory_matcher_every_match;
-  composite->base.name = mongory_string_cpy(pool, "Every");
-  if (composite->base.name == NULL) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  composite->base.priority = 8.0 + 2.0 * mongory_matcher_calculate_priority(sub_matchers);
+done:
   mongory_compile_ctx_leave_depth();
-  return (mongory_matcher *)composite;
+  return res;
+}
+
+mongory_matcher *mongory_matcher_elem_match_new(mongory_memory_pool *pool, mongory_value *elem_match_condition,
+                                                void *extern_ctx) {
+  return mongory_matcher_array_elem_new(pool, elem_match_condition, extern_ctx, "ElemMatch",
+                                        mongory_matcher_elem_match_match);
+}
+
+mongory_matcher *mongory_matcher_every_new(mongory_memory_pool *pool, mongory_value *every_condition, void *extern_ctx) {
+  return mongory_matcher_array_elem_new(pool, every_condition, extern_ctx, "Every", mongory_matcher_every_match);
 }
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
-
-/**
- * @brief Calculates the priority of a composite matcher.
- * @param sub_matchers The array of sub-matchers.
- * @return The priority of the composite matcher.
- */
-double mongory_matcher_calculate_priority(mongory_array *sub_matchers) {
-  if (!sub_matchers) {
-    return 0.0;
-  }
-  double priority = 0.0;
-  for (size_t i = 0; i < sub_matchers->count; i++) {
-    priority += ((mongory_matcher *)sub_matchers->get(sub_matchers, i))->priority;
-  }
-  return priority;
-}
-
-static inline size_t mongory_matcher_calc_priority(mongory_value *matcher_value, void *ctx) {
-  (void)ctx;
-  mongory_matcher *matcher = (mongory_matcher *)matcher_value;
-  return (size_t)(matcher->priority * 10000);
-}
-
-/**
- * @brief Sorts the sub-matchers by priority.
- * @param sub_matchers The array of sub-matchers.
- * @return The sorted array of sub-matchers.
- */
-mongory_array *mongory_matcher_sort_matchers(mongory_array *sub_matchers) {
+static mongory_array *mongory_matcher_sort_matchers(mongory_array *sub_matchers) {
   if (!sub_matchers || !sub_matchers->pool) {
     return NULL;
   }
-  mongory_memory_pool *temp_pool = mongory_memory_pool_new();
-  if (temp_pool == NULL) {
-    sub_matchers->pool->error = &MONGORY_ALLOC_ERROR;
+  if (sub_matchers->count <= 1) {
+    return sub_matchers;
+  }
+  mongory_array *sorted = mongory_array_new(sub_matchers->pool);
+  if (sorted == NULL) {
     return NULL;
   }
-  mongory_array *sorted_matchers = mongory_array_sort_by(sub_matchers, temp_pool, NULL, mongory_matcher_calc_priority);
-  temp_pool->free(temp_pool);
-  return sorted_matchers;
+  for (size_t i = 0; i < sub_matchers->count; i++) {
+    mongory_value *item = sub_matchers->get(sub_matchers, i);
+    if (!sorted->push(sorted, item)) {
+      return NULL;
+    }
+    size_t key_prio = (size_t)(((mongory_matcher *)item)->priority * 10000);
+    size_t j = i;
+    while (j > 0) {
+      mongory_value *prev = sorted->get(sorted, j - 1);
+      size_t prev_prio = (size_t)(((mongory_matcher *)prev)->priority * 10000);
+      if (prev_prio <= key_prio) {
+        break;
+      }
+      sorted->set(sorted, j, prev);
+      j--;
+    }
+    if (j != i) {
+      sorted->set(sorted, j, item);
+    }
+  }
+  return sorted;
 }
 
 void mongory_matcher_resort_composite(mongory_composite_matcher *composite) {

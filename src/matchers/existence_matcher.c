@@ -19,57 +19,27 @@
  * @return True if `condition` is not NULL and is of type `MONGORY_TYPE_BOOL`,
  * false otherwise.
  */
-static bool mongory_matcher_validate_bool_condition(mongory_value *condition) {
-  if (condition == NULL) {
-    return false; // Condition itself must exist.
-  }
-  if (condition->type != MONGORY_TYPE_BOOL) {
-    return false; // Condition must be a boolean value.
-  }
-  return true;
-}
-
-/**
- * @brief Match function for the $exists matcher.
- *
- * Compares the existence of the input `value` (i.e., `value != NULL`)
- * with the boolean `matcher->condition->data.b`.
- * - If `condition` is true, matches if `value` is not NULL.
- * - If `condition` is false, matches if `value` is NULL.
- *
- * @param matcher The $exists matcher instance. Its condition must be boolean.
- * @param value The value whose existence is being checked. This is typically
- *              the result of a field lookup.
- * @return True if the existence matches the condition, false otherwise.
- */
-static inline bool mongory_matcher_exists_match(mongory_matcher *matcher, mongory_value *value) {
-  // The condition for $exists is a boolean (e.g., field: {$exists: true})
-  bool condition_expects_existence = matcher->condition->data.b;
-  bool actual_value_exists = (value != NULL);
-
-  return condition_expects_existence == actual_value_exists;
-}
-
-mongory_matcher *mongory_matcher_exists_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
+static mongory_matcher *mongory_matcher_bool_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx,
+                                                 mongory_matcher_match_func match_fn, const char *name,
+                                                 const char *err_msg, double priority) {
   if (!mongory_validate_pool(pool)) {
     return NULL;
   }
-  if (!mongory_matcher_validate_bool_condition(condition)) {
-    mongory_error_set(pool, MONGORY_ERROR_INVALID_ARGUMENT, "$exists condition must be a boolean value.");
+  if (condition == NULL || condition->type != MONGORY_TYPE_BOOL) {
+    mongory_error_set(pool, MONGORY_ERROR_INVALID_ARGUMENT, err_msg);
     return NULL;
   }
-  mongory_matcher *matcher = mongory_matcher_base_new(pool, condition, extern_ctx);
-  if (!matcher) {
-    return NULL;
-  }
-  matcher->match = mongory_matcher_exists_match;
-  matcher->original_match = mongory_matcher_exists_match;
-  matcher->name = mongory_string_cpy(pool, "Exists");
-  if (!matcher->name) {
-    return NULL;
-  }
-  matcher->priority = 2.0;
-  return matcher;
+  return (mongory_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_matcher), condition, extern_ctx, match_fn, mongory_matcher_leaf_traverse, name, priority);
+}
+
+static inline bool mongory_matcher_exists_match(mongory_matcher *matcher, mongory_value *value) {
+  return matcher->condition->data.b == (value != NULL);
+}
+
+mongory_matcher *mongory_matcher_exists_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
+  return mongory_matcher_bool_new(pool, condition, extern_ctx, mongory_matcher_exists_match, "Exists",
+                                  "$exists condition must be a boolean value.", 2.0);
 }
 
 /**
@@ -142,23 +112,6 @@ static inline bool mongory_matcher_present_match(mongory_matcher *matcher, mongo
 }
 
 mongory_matcher *mongory_matcher_present_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
-  if (!mongory_validate_pool(pool)) {
-    return NULL;
-  }
-  if (!mongory_matcher_validate_bool_condition(condition)) {
-    mongory_error_set(pool, MONGORY_ERROR_INVALID_ARGUMENT, "$present condition must be a boolean value.");
-    return NULL;
-  }
-  mongory_matcher *matcher = mongory_matcher_base_new(pool, condition, extern_ctx);
-  if (!matcher) {
-    return NULL;
-  }
-  matcher->match = mongory_matcher_present_match;
-  matcher->original_match = mongory_matcher_present_match;
-  matcher->name = mongory_string_cpy(pool, "Present");
-  if (!matcher->name) {
-    return NULL;
-  }
-  matcher->priority = 2.0;
-  return matcher;
+  return mongory_matcher_bool_new(pool, condition, extern_ctx, mongory_matcher_present_match, "Present",
+                                  "$present condition must be a boolean value.", 2.0);
 }
