@@ -34,6 +34,8 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+  mongory_regex_func_set(NULL);
+  mongory_regex_options_func_set(NULL);
   if (pool != NULL) {
     pool->free(pool);
     pool = NULL;

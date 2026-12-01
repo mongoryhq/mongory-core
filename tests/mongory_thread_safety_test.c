@@ -27,7 +27,10 @@ typedef void *thread_ret_t;
 
 void setUp(void) { setup_test_environment(); }
 
-void tearDown(void) { teardown_test_environment(); }
+void tearDown(void) {
+  mongory_regex_func_set(NULL);
+  teardown_test_environment();
+}
 
 static volatile int start_barrier = 0;
 

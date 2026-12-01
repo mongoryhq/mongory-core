@@ -173,8 +173,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (matcher && cond_pool->error == NULL) {
     mongory_memory_pool *eval_pool = mongory_memory_pool_new();
     if (eval_pool) {
-      // Explain tree must never crash
-      (void)mongory_matcher_explain_tree(matcher, eval_pool);
+      mongory_value *explain = mongory_matcher_explain_tree(matcher, eval_pool);
+      if (eval_pool->error == NULL && (!explain || explain->type != MONGORY_TYPE_TABLE)) {
+        fprintf(stderr, "fuzz invariant violation: explain_tree returned invalid node\n");
+        abort();
+      }
 
       // Evaluate against 2 generated records (table or arbitrary value)
       for (int r = 0; r < 2; r++) {
@@ -186,14 +189,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         if (rec && rec_pool->error == NULL) {
           bool matched = mongory_matcher_match(matcher, rec);
           mongory_value *trace = mongory_matcher_trace_tree(matcher, rec);
-          if (trace && trace->type == MONGORY_TYPE_TABLE && trace->data.t) {
+          if (rec_pool->error == NULL) {
+            if (!trace || trace->type != MONGORY_TYPE_TABLE || !trace->data.t) {
+              fprintf(stderr, "fuzz invariant violation: trace_tree returned NULL or non-table\n");
+              abort();
+            }
             mongory_value *res = trace->data.t->get(trace->data.t, "result");
-            if (res && res->type == MONGORY_TYPE_STRING && res->data.s) {
-              bool trace_matched = strcmp(res->data.s, "pass") == 0;
-              if (trace_matched != matched) {
-                fprintf(stderr, "fuzz invariant violation: match=%d trace=%d\n", (int)matched, (int)trace_matched);
-                abort();
-              }
+            if (!res || res->type != MONGORY_TYPE_STRING || !res->data.s) {
+              fprintf(stderr, "fuzz invariant violation: trace_tree missing string result\n");
+              abort();
+            }
+            bool trace_matched = strcmp(res->data.s, "pass") == 0;
+            if (trace_matched != matched) {
+              fprintf(stderr, "fuzz invariant violation: match=%d trace=%d\n", (int)matched, (int)trace_matched);
+              abort();
             }
           }
         }

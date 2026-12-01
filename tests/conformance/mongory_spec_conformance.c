@@ -144,6 +144,17 @@ static bool run_record(mongory_value *record, void *acc) {
              expected->data.b ? "true" : "false", actual ? "true" : "false");
     report_failure(ctx->file, ctx->description, message);
   }
+  total_assertions++;
+  mongory_value *trace = mongory_matcher_trace_tree(ctx->matcher, data);
+  if (!trace || trace->type != MONGORY_TYPE_TABLE || !trace->data.t || data->pool->error != NULL) {
+    report_failure(ctx->file, ctx->description, "trace_tree failed on conformance record");
+  } else {
+    mongory_value *res = trace->data.t->get(trace->data.t, "result");
+    bool trace_actual = (res && res->type == MONGORY_TYPE_STRING && res->data.s && strcmp(res->data.s, "pass") == 0);
+    if (trace_actual != actual) {
+      report_failure(ctx->file, ctx->description, "trace_tree disagreed with match()");
+    }
+  }
   return true;
 }
 
@@ -190,6 +201,11 @@ static bool run_suite(mongory_value *suite, void *acc) {
   } else if (!records || records->type != MONGORY_TYPE_ARRAY) {
     report_failure(ctx->file, description, "`records` must be an array");
   } else {
+    total_assertions++;
+    mongory_value *explain = mongory_matcher_explain_tree(matcher, matcher_pool);
+    if (!explain || explain->type != MONGORY_TYPE_TABLE || matcher_pool->error != NULL) {
+      report_failure(ctx->file, description, "explain_tree failed on valid condition");
+    }
     record_context rctx = {ctx->file, description, matcher, matcher_pool};
     records->data.a->each(records->data.a, &rctx, run_record);
   }

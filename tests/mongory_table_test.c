@@ -1,14 +1,9 @@
 #include "unity.h"
 #include <mongory-core.h>
 #include "../src/foundations/array_private.h"
+#include "../src/foundations/table_private.h"
 #include <stdio.h>
 #include <stdlib.h>
-
-typedef struct mongory_table_internal_test_view {
-  mongory_table base;
-  size_t capacity;
-  mongory_array *array;
-} mongory_table_internal_test_view;
 
 mongory_memory_pool *pool;
 mongory_table *table;
@@ -93,7 +88,7 @@ void test_table_get_nonexistent(void) {
 }
 
 void test_table_capacity_and_rehash(void) {
-  mongory_table_internal_test_view *internal = (mongory_table_internal_test_view *)table;
+  mongory_table_internal *internal = (mongory_table_internal *)table;
   mongory_array_private *bucket_array = (mongory_array_private *)internal->array;
 
   TEST_ASSERT_EQUAL(17, internal->capacity);

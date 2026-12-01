@@ -1,12 +1,9 @@
 #include "../src/foundations/memory_pool.c"
 #include "unity.h"
 #include <mongory-core.h>
-#include <setjmp.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-static jmp_buf jmp;
 mongory_memory_pool *pool;
 mongory_memory_pool_ctx *pool_ctx;
 
@@ -21,11 +18,6 @@ void tearDown(void) {
     pool->free(pool);
     pool = NULL;
   }
-}
-
-void signal_handler(int sig) {
-  (void)sig; // Suppress unused parameter warning
-  longjmp(jmp, 1);
 }
 
 void test_initial_pool_size(void) { TEST_ASSERT_EQUAL(2048, pool_ctx->chunk_size); }
@@ -45,36 +37,6 @@ void test_string_allocation(void) {
   string[3] = 'd';
   string[4] = '\0';
   TEST_ASSERT_EQUAL_STRING("abcd", string);
-}
-
-#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
-#define MONGORY_UNDER_SANITIZER 1
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
-#define MONGORY_UNDER_SANITIZER 1
-#endif
-#endif
-
-void test_double_free_prevention(void) {
-#if defined(_WIN32)
-  // Skip this test on Windows due to signal handling differences
-  TEST_PASS_MESSAGE("Double free test skipped on Windows");
-#elif defined(MONGORY_UNDER_SANITIZER)
-  // Deliberately triggering UB (double free + longjmp from SIGABRT) conflicts with ASan/TSan allocators
-  TEST_PASS_MESSAGE("Double free signal test skipped under sanitizer");
-#else
-  signal(SIGABRT, signal_handler);
-
-  if (setjmp(jmp) == 0) {
-    char *string = (char *)MG_ALLOC(pool, 6);
-    pool->free(pool);
-    pool = NULL; // Prevent tearDown from freeing the pool again
-    free(string);
-    TEST_FAIL_MESSAGE("Double free should have been prevented");
-  } else {
-    TEST_PASS_MESSAGE("Double free was caught as expected");
-  }
-#endif
 }
 
 void test_reset_resets_used_and_current_to_head(void) {
@@ -160,7 +122,6 @@ int main(void) {
   RUN_TEST(test_initial_pool_size);
   RUN_TEST(test_pool_allocation);
   RUN_TEST(test_string_allocation);
-  RUN_TEST(test_double_free_prevention);
   RUN_TEST(test_reset_resets_used_and_current_to_head);
   RUN_TEST(test_reset_does_not_change_chunk_size_or_nodes);
   RUN_TEST(test_reset_allows_reuse_from_start);

@@ -12,14 +12,17 @@
 #include <stdlib.h>
 
 mongory_memory_pool *pool;
+static mongory_regex_func saved_regex_func = NULL;
 
 void setUp(void) {
   mongory_init();
+  saved_regex_func = mongory_internal_regex_adapter.match_func;
   pool = mongory_memory_pool_new();
   TEST_ASSERT_NOT_NULL(pool);
 }
 
 void tearDown(void) {
+  mongory_regex_func_set(saved_regex_func);
   if (pool != NULL) {
     pool->free(pool);
     pool = NULL;
@@ -28,6 +31,11 @@ void tearDown(void) {
 }
 
 void test_mongory_init(void) {
+  mongory_cleanup();
+  TEST_ASSERT_NULL(mongory_internal_pool);
+  TEST_ASSERT_NULL(mongory_matcher_mapping);
+
+  mongory_init();
   TEST_ASSERT_NOT_NULL(mongory_internal_pool);
   TEST_ASSERT_NOT_NULL(mongory_matcher_mapping);
   TEST_ASSERT_NOT_NULL(mongory_internal_regex_adapter.match_func);

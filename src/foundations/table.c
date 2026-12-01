@@ -9,6 +9,7 @@
  * when the load factor exceeds a threshold.
  */
 #include "array_private.h" // For mongory_array_private details if needed
+#include "table_private.h"
 #include <mongory-core/foundations/array.h>
 #include <mongory-core/foundations/config.h> // For mongory_string_cpy
 #include <mongory-core/foundations/table.h>
@@ -31,29 +32,6 @@
  * Load factor = count / capacity.
  */
 #define MONGORY_TABLE_LOAD_FACTOR 0.75
-
-/**
- * @struct mongory_table_node
- * @brief Represents a node in a hash table bucket's linked list.
- * Stores a key-value pair and a pointer to the next node in the chain.
- */
-typedef struct mongory_table_node {
-  char *key;                       /**< The string key for this entry. */
-  mongory_value *value;            /**< The mongory_value associated with the key. */
-  struct mongory_table_node *next; /**< Pointer to the next node in the collision chain. */
-} mongory_table_node;
-
-/**
- * @struct mongory_table_internal
- * @brief Internal representation of the hash table.
- * Extends the public mongory_table structure with capacity information
- * and the underlying array used for buckets.
- */
-typedef struct mongory_table_internal {
-  mongory_table base;   /**< Public part of the table structure. */
-  size_t capacity;      /**< Current number of buckets in the table. */
-  mongory_array *array; /**< Array of mongory_table_node pointers (the buckets). */
-} mongory_table_internal;
 
 // ============================================================================
 // Static Helper Functions

@@ -9,7 +9,12 @@
 
 void setUp(void) { setup_test_environment(); }
 
-void tearDown(void) { teardown_test_environment(); }
+void tearDown(void) {
+  mongory_custom_matcher_lookup_func_set(NULL);
+  mongory_custom_matcher_build_func_set(NULL);
+  mongory_custom_matcher_match_func_set(NULL);
+  teardown_test_environment();
+}
 
 void test_condition_matcher(void) {
   mongory_test_context context = {mongory_matcher_condition_new, false, false, false};

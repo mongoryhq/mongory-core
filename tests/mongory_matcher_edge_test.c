@@ -1,6 +1,9 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 #include <unity.h>
 #include <mongory-core.h>
 #include "../src/foundations/config_private.h"
@@ -35,6 +38,32 @@ void tearDown(void) {
 // 1. explain, trace, print_trace, colorful, dotted keys & $nor
 // ============================================================================
 
+#if !defined(_WIN32)
+static void capture_stdout_begin(int *saved_fd, FILE **tmp_out) {
+  fflush(stdout);
+  *saved_fd = dup(fileno(stdout));
+  *tmp_out = tmpfile();
+  if (*tmp_out && *saved_fd >= 0) {
+    dup2(fileno(*tmp_out), fileno(stdout));
+  }
+}
+
+static void capture_stdout_end(int saved_fd, FILE *tmp_out, char *buf, size_t buf_size) {
+  buf[0] = '\0';
+  fflush(stdout);
+  if (saved_fd >= 0) {
+    dup2(saved_fd, fileno(stdout));
+    close(saved_fd);
+  }
+  if (tmp_out) {
+    rewind(tmp_out);
+    size_t n = fread(buf, 1, buf_size - 1, tmp_out);
+    buf[n] = '\0';
+    fclose(tmp_out);
+  }
+}
+#endif
+
 void test_explain_trace_print_dotted_keys_and_nor(void) {
   mongory_memory_pool *pool = g_pool;
 
@@ -51,8 +80,20 @@ void test_explain_trace_print_dotted_keys_and_nor(void) {
   mongory_matcher *m = mongory_matcher_new(pool, cond, NULL);
   TEST_ASSERT_NOT_NULL(m);
 
+#if !defined(_WIN32)
+  int saved_fd = -1;
+  FILE *tmp_out = NULL;
+  char explain_buf[2048];
+  capture_stdout_begin(&saved_fd, &tmp_out);
+  mongory_matcher_explain(m, pool);
+  capture_stdout_end(saved_fd, tmp_out, explain_buf, sizeof(explain_buf));
+  TEST_ASSERT_NULL(pool->error);
+  TEST_ASSERT_NOT_NULL(strstr(explain_buf, "And:"));
+  TEST_ASSERT_NOT_NULL(strstr(explain_buf, "Field:"));
+#else
   mongory_matcher_explain(m, pool);
   TEST_ASSERT_NULL(pool->error);
+#endif
 
   mongory_memory_pool *rec_pool = mongory_memory_pool_new();
   mongory_value *pass_rec = MG_TABLE_WRAP(rec_pool, 5,
@@ -77,7 +118,18 @@ void test_explain_trace_print_dotted_keys_and_nor(void) {
 
   mongory_matcher_enable_trace(m, rec_pool);
   TEST_ASSERT_TRUE(mongory_matcher_match(m, pass_rec));
+#if !defined(_WIN32)
+  saved_fd = -1;
+  tmp_out = NULL;
+  char trace_buf[4096];
+  capture_stdout_begin(&saved_fd, &tmp_out);
   mongory_matcher_print_trace(m);
+  capture_stdout_end(saved_fd, tmp_out, trace_buf, sizeof(trace_buf));
+  TEST_ASSERT_NOT_NULL(strstr(trace_buf, "And:"));
+  TEST_ASSERT_NOT_NULL(strstr(trace_buf, "Matched"));
+#else
+  mongory_matcher_print_trace(m);
+#endif
   mongory_matcher_disable_trace(m);
 
   TEST_ASSERT_FALSE(mongory_matcher_match(NULL, pass_rec));
