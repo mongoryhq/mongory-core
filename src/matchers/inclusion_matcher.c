@@ -130,6 +130,21 @@ static inline mongory_in_num_kind mongory_in_classify_num(const mongory_value *v
   return MONGORY_IN_NUM_EMPTY;
 }
 
+static inline size_t mongory_in_str_probe(const mongory_in_set *set, const char *s, size_t len, uint64_t h,
+                                          bool *found) {
+  size_t idx = (size_t)(h & set->str_mask);
+  while (set->str_slots[idx].str != NULL) {
+    if (set->str_slots[idx].hash == h && set->str_slots[idx].len == len &&
+        memcmp(set->str_slots[idx].str, s, len) == 0) {
+      *found = true;
+      return idx;
+    }
+    idx = (idx + 1) & set->str_mask;
+  }
+  *found = false;
+  return idx;
+}
+
 static mongory_in_set *mongory_in_set_build(mongory_memory_pool *pool, mongory_array *arr) {
   size_t count = arr->count;
   size_t str_count = 0;
@@ -227,15 +242,9 @@ static mongory_in_set *mongory_in_set_build(mongory_memory_pool *pool, mongory_a
       }
       size_t len = strlen(s);
       uint64_t h = mongory_fnv1a_64(s, len);
-      size_t idx = (size_t)(h & set->str_mask);
-      while (set->str_slots[idx].str != NULL) {
-        if (set->str_slots[idx].hash == h && set->str_slots[idx].len == len &&
-            memcmp(set->str_slots[idx].str, s, len) == 0) {
-          break;
-        }
-        idx = (idx + 1) & set->str_mask;
-      }
-      if (set->str_slots[idx].str == NULL) {
+      bool found = false;
+      size_t idx = mongory_in_str_probe(set, s, len, h, &found);
+      if (!found) {
         set->str_slots[idx].str = s;
         set->str_slots[idx].len = len;
         set->str_slots[idx].hash = h;
@@ -288,18 +297,10 @@ static inline bool mongory_in_set_contains_scalar(const mongory_in_set *set, mon
     if (!set->str_slots || !v->data.s) {
       return false;
     }
-    const char *s = v->data.s;
-    size_t len = strlen(s);
-    uint64_t h = mongory_fnv1a_64(s, len);
-    size_t idx = (size_t)(h & set->str_mask);
-    while (set->str_slots[idx].str != NULL) {
-      if (set->str_slots[idx].hash == h && set->str_slots[idx].len == len &&
-          memcmp(set->str_slots[idx].str, s, len) == 0) {
-        return true;
-      }
-      idx = (idx + 1) & set->str_mask;
-    }
-    return false;
+    size_t len = strlen(v->data.s);
+    bool found = false;
+    mongory_in_str_probe(set, v->data.s, len, mongory_fnv1a_64(v->data.s, len), &found);
+    return found;
   }
   case MONGORY_TYPE_INT:
   case MONGORY_TYPE_DOUBLE: {
@@ -324,15 +325,9 @@ static inline bool mongory_in_set_contains_scalar(const mongory_in_set *set, mon
       }
       return false;
     }
-    // Large integer/double outside exact 2^53 range -> check fallback
-    for (size_t i = 0; i < set->fallback_count; i++) {
-      mongory_value *cand = set->fallback[i];
-      if (cand->comp(cand, v) == 0) {
-        return true;
-      }
-    }
-    return false;
+    // Large integer/double outside exact 2^53 range falls through to fallback scan.
   }
+  /* fall through */
   default:
     for (size_t i = 0; i < set->fallback_count; i++) {
       mongory_value *cand = set->fallback[i];
@@ -344,21 +339,9 @@ static inline bool mongory_in_set_contains_scalar(const mongory_in_set *set, mon
   }
 }
 
-/**
- * @brief Validates that the condition for an inclusion matcher is a valid
- * array.
- */
-static inline bool mongory_matcher_validate_array_condition(mongory_value *condition) {
-  if (condition == NULL) {
-    return false;
-  }
-  if (condition->type != MONGORY_TYPE_ARRAY) {
-    return false;
-  }
-  if (condition->data.a == NULL) {
-    return false;
-  }
-  return true;
+static inline bool mongory_inclusion_contains_scalar(const mongory_inclusion_matcher *inc, mongory_value *item) {
+  return inc->set ? mongory_in_set_contains_scalar(inc->set, item)
+                  : mongory_array_includes(inc->base.condition->data.a, item);
 }
 
 static inline bool mongory_matcher_in_match(mongory_matcher *matcher, mongory_value *value_to_check) {
@@ -369,44 +352,18 @@ static inline bool mongory_matcher_in_match(mongory_matcher *matcher, mongory_va
   if (!matcher->condition || !matcher->condition->data.a) {
     return false;
   }
-
-  mongory_in_set *set = inc->set;
-
-  if (set != NULL) {
-    if (value_to_check->type != MONGORY_TYPE_ARRAY) {
-      return mongory_in_set_contains_scalar(set, value_to_check);
-    }
-    mongory_array *input_array = value_to_check->data.a;
-    if (!input_array) {
-      return false;
-    }
-    for (size_t i = 0; i < input_array->count; i++) {
-      mongory_value *input_item = input_array->get(input_array, i);
-      if (mongory_in_set_contains_scalar(set, input_item)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  mongory_array *condition_array = matcher->condition->data.a;
-
   if (value_to_check->type != MONGORY_TYPE_ARRAY) {
-    return mongory_array_includes(condition_array, value_to_check);
+    return mongory_inclusion_contains_scalar(inc, value_to_check);
   }
-
   mongory_array *input_array = value_to_check->data.a;
   if (!input_array) {
     return false;
   }
-
   for (size_t i = 0; i < input_array->count; i++) {
-    mongory_value *input_item = input_array->get(input_array, i);
-    if (mongory_array_includes(condition_array, input_item)) {
+    if (mongory_inclusion_contains_scalar(inc, input_array->get(input_array, i))) {
       return true;
     }
   }
-
   return false;
 }
 
@@ -442,17 +399,27 @@ static mongory_inclusion_matcher *mongory_inclusion_matcher_alloc(mongory_memory
   return inc;
 }
 
-mongory_matcher *mongory_matcher_in_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
+static mongory_matcher *mongory_inclusion_matcher_new(mongory_memory_pool *pool, mongory_value *condition,
+                                                      void *extern_ctx, const char *name,
+                                                      mongory_matcher_match_func match_fn, const char *err_msg,
+                                                      double priority_offset) {
   if (!mongory_validate_pool(pool)) {
     return NULL;
   }
-  if (!mongory_matcher_validate_array_condition(condition)) {
-    mongory_error_set(pool, MONGORY_ERROR_INVALID_ARGUMENT, "$in condition must be a valid array.");
+  if (condition == NULL || condition->type != MONGORY_TYPE_ARRAY || condition->data.a == NULL) {
+    mongory_error_set(pool, MONGORY_ERROR_INVALID_ARGUMENT, err_msg);
     return NULL;
   }
-  mongory_inclusion_matcher *inc =
-      mongory_inclusion_matcher_alloc(pool, condition, extern_ctx, "In", mongory_matcher_in_match);
+  mongory_inclusion_matcher *inc = mongory_inclusion_matcher_alloc(pool, condition, extern_ctx, name, match_fn);
+  if (inc) {
+    inc->base.priority += priority_offset;
+  }
   return inc ? &inc->base : NULL;
+}
+
+mongory_matcher *mongory_matcher_in_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
+  return mongory_inclusion_matcher_new(pool, condition, extern_ctx, "In", mongory_matcher_in_match,
+                                       "$in condition must be a valid array.", 0.0);
 }
 
 static inline bool mongory_matcher_not_in_match(mongory_matcher *matcher, mongory_value *value) {
@@ -460,17 +427,6 @@ static inline bool mongory_matcher_not_in_match(mongory_matcher *matcher, mongor
 }
 
 mongory_matcher *mongory_matcher_not_in_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
-  if (!mongory_validate_pool(pool)) {
-    return NULL;
-  }
-  if (!mongory_matcher_validate_array_condition(condition)) {
-    mongory_error_set(pool, MONGORY_ERROR_INVALID_ARGUMENT, "$nin condition must be a valid array.");
-    return NULL;
-  }
-  mongory_inclusion_matcher *inc =
-      mongory_inclusion_matcher_alloc(pool, condition, extern_ctx, "Nin", mongory_matcher_not_in_match);
-  if (inc) {
-    inc->base.priority += 1.0;
-  }
-  return inc ? &inc->base : NULL;
+  return mongory_inclusion_matcher_new(pool, condition, extern_ctx, "Nin", mongory_matcher_not_in_match,
+                                       "$nin condition must be a valid array.", 1.0);
 }

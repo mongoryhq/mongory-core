@@ -143,13 +143,22 @@ static char **mongory_split_dotted_key(mongory_memory_pool *pool, const char *ke
   return parts;
 }
 
+static inline bool mongory_is_logical_list_op(const char *key) {
+  return strcmp(key, "$and") == 0 || strcmp(key, "$or") == 0 || strcmp(key, "$nor") == 0;
+}
+
+static inline bool mongory_is_nested_table_op(const char *key) {
+  return strcmp(key, "$elemMatch") == 0 || strcmp(key, "$every") == 0 ||
+         strcmp(key, "$not") == 0 || strcmp(key, "$size") == 0;
+}
+
 static mongory_value *mongory_expand_value_for_key(mongory_memory_pool *pool, const char *key, mongory_value *value,
                                                    size_t depth) {
   if (!value) {
     return value;
   }
   if (key[0] == '$') {
-    if (strcmp(key, "$and") == 0 || strcmp(key, "$or") == 0 || strcmp(key, "$nor") == 0) {
+    if (mongory_is_logical_list_op(key)) {
       if (value->type != MONGORY_TYPE_ARRAY || !value->data.a) {
         return value;
       }
@@ -173,8 +182,7 @@ static mongory_value *mongory_expand_value_for_key(mongory_memory_pool *pool, co
       }
       return wrapped;
     }
-    if (strcmp(key, "$elemMatch") == 0 || strcmp(key, "$every") == 0 ||
-        strcmp(key, "$not") == 0 || strcmp(key, "$size") == 0) {
+    if (mongory_is_nested_table_op(key)) {
       if (value->type == MONGORY_TYPE_TABLE && value->data.t) {
         return mongory_expand_table(pool, value, depth + 1);
       }
@@ -258,7 +266,7 @@ static bool mongory_dot_scan_pair(char *key, mongory_value *value, void *acc) {
     return true;
   }
   if (key[0] == '$') {
-    if (strcmp(key, "$and") == 0 || strcmp(key, "$or") == 0 || strcmp(key, "$nor") == 0) {
+    if (mongory_is_logical_list_op(key)) {
       if (value->type == MONGORY_TYPE_ARRAY && value->data.a) {
         mongory_array *arr = value->data.a;
         for (size_t i = 0; i < arr->count; i++) {
@@ -272,8 +280,7 @@ static bool mongory_dot_scan_pair(char *key, mongory_value *value, void *acc) {
       }
       return true;
     }
-    if ((strcmp(key, "$elemMatch") == 0 || strcmp(key, "$every") == 0 ||
-         strcmp(key, "$not") == 0 || strcmp(key, "$size") == 0) &&
+    if (mongory_is_nested_table_op(key) &&
         value->type == MONGORY_TYPE_TABLE && value->data.t &&
         mongory_table_needs_dot_expansion(value, ctx->depth + 1)) {
       ctx->found = true;
@@ -333,17 +340,10 @@ bool mongory_matcher_match(mongory_matcher *matcher, mongory_value *value) {
   return matcher->match(matcher, value);
 }
 
-static mongory_value *mongory_matcher_build_explain_node(
-    mongory_matcher *matcher,
-    mongory_memory_pool *pool,
-    bool as_skip
-) {
-  if (!MONGORY_VALIDATE_PTR(pool, matcher)) {
-    return NULL;
-  }
+static mongory_table *mongory_matcher_init_tree_node(mongory_memory_pool *pool, mongory_matcher *matcher,
+                                                     mongory_array *children) {
   mongory_table *node = mongory_table_new(pool);
-  mongory_array *children = mongory_array_new(pool);
-  if (!node || !children || pool->error != NULL) {
+  if (!node || pool->error != NULL) {
     return NULL;
   }
   const char *name = matcher->name ? matcher->name : "";
@@ -356,15 +356,28 @@ static mongory_value *mongory_matcher_build_explain_node(
       node->set(node, "field", mongory_value_wrap_s(pool, field_matcher->field));
     }
   }
-  if (as_skip) {
-    node->set(node, "result", mongory_value_wrap_s(pool, "skip"));
+  node->set(node, "children", mongory_value_wrap_a(pool, children));
+  return pool->error == NULL ? node : NULL;
+}
+
+static mongory_value *mongory_matcher_build_explain_node(
+    mongory_matcher *matcher,
+    mongory_memory_pool *pool,
+    bool as_skip
+) {
+  if (!MONGORY_VALIDATE_PTR(pool, matcher)) {
+    return NULL;
+  }
+  mongory_array *children = mongory_array_new(pool);
+  if (!children || pool->error != NULL) {
+    return NULL;
   }
 
   if (matcher->traverse == mongory_matcher_composite_traverse) {
     mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
     mongory_array *src_children = mongory_atomic_load_ptr_acquire(&composite->children);
-    int total = src_children ? (int)src_children->count : 0;
-    for (int i = 0; i < total; i++) {
+    size_t total = src_children ? src_children->count : 0;
+    for (size_t i = 0; i < total; i++) {
       mongory_matcher *child = (mongory_matcher *)src_children->get(src_children, i);
       mongory_value *child_node = mongory_matcher_build_explain_node(child, pool, as_skip);
       if (!child_node || pool->error != NULL) {
@@ -385,7 +398,13 @@ static mongory_value *mongory_matcher_build_explain_node(
     }
   }
 
-  node->set(node, "children", mongory_value_wrap_a(pool, children));
+  mongory_table *node = mongory_matcher_init_tree_node(pool, matcher, children);
+  if (!node) {
+    return NULL;
+  }
+  if (as_skip) {
+    node->set(node, "result", mongory_value_wrap_s(pool, "skip"));
+  }
   return mongory_value_wrap_t(pool, node);
 }
 
@@ -599,25 +618,14 @@ static mongory_array *mongory_matcher_build_trace_nodes(
         }
       }
 
-      mongory_table *node = mongory_table_new(pool);
-      if (!node || pool->error != NULL) {
+      mongory_table *node = mongory_matcher_init_tree_node(pool, m, children);
+      if (!node) {
         return NULL;
-      }
-      const char *name = m->name ? m->name : "";
-      node->set(node, "name", mongory_value_wrap_s(pool, (char *)name));
-      node->set(node, "condition", m->condition ? m->condition : mongory_value_wrap_n(pool, NULL));
-      node->set(node, "priority", mongory_value_wrap_d(pool, m->priority));
-      if (strcmp(name, "Field") == 0) {
-        mongory_field_matcher *field_matcher = (mongory_field_matcher *)m;
-        if (field_matcher->field) {
-          node->set(node, "field", mongory_value_wrap_s(pool, field_matcher->field));
-        }
       }
       if (entry->record != NULL) {
         node->set(node, "record", entry->record);
       }
       node->set(node, "result", mongory_value_wrap_s(pool, entry->matched ? "pass" : "fail"));
-      node->set(node, "children", mongory_value_wrap_a(pool, children));
 
       mongory_value *wrapped_node = mongory_value_wrap_t(pool, node);
       if (!wrapped_node || !nodes->push(nodes, wrapped_node) || pool->error != NULL) {
@@ -690,26 +698,11 @@ static void mongory_matcher_print_trace_node(mongory_value *node_val, mongory_me
 
   const char *name = (name_val && name_val->type == MONGORY_TYPE_STRING && name_val->data.s) ? name_val->data.s : "";
   const char *res_raw = (result_val && result_val->type == MONGORY_TYPE_STRING && result_val->data.s) ? result_val->data.s : "fail";
-  const char *res_label = NULL;
   bool is_skip = strcmp(res_raw, "skip") == 0;
   bool is_pass = strcmp(res_raw, "pass") == 0;
-  if (mongory_matcher_trace_result_colorful) {
-    if (is_skip) {
-      res_label = "\e[30;43mSkipped\e[0m";
-    } else if (is_pass) {
-      res_label = "\e[30;42mMatched\e[0m";
-    } else {
-      res_label = "\e[30;41mDismatch\e[0m";
-    }
-  } else {
-    if (is_skip) {
-      res_label = "Skipped";
-    } else if (is_pass) {
-      res_label = "Matched";
-    } else {
-      res_label = "Dismatch";
-    }
-  }
+  const char *res_label = is_skip ? (mongory_matcher_trace_result_colorful ? "\e[30;43mSkipped\e[0m" : "Skipped")
+                        : is_pass ? (mongory_matcher_trace_result_colorful ? "\e[30;42mMatched\e[0m" : "Matched")
+                                  : (mongory_matcher_trace_result_colorful ? "\e[30;41mDismatch\e[0m" : "Dismatch");
 
   char *cdtn = (cond_val && cond_val->to_str) ? cond_val->to_str(cond_val, pool) : "null";
   char *rcd = (record_val && record_val->to_str) ? record_val->to_str(record_val, pool) : "Nothing";
@@ -718,17 +711,14 @@ static void mongory_matcher_print_trace_node(mongory_value *node_val, mongory_me
     putchar(' ');
   }
   if (field_val && field_val->type == MONGORY_TYPE_STRING && field_val->data.s) {
-    if (is_skip) {
-      printf("%s: %s, field: \"%s\", condition: %s\n", name, res_label, field_val->data.s, cdtn);
-    } else {
-      printf("%s: %s, field: \"%s\", condition: %s, record: %s\n", name, res_label, field_val->data.s, cdtn, rcd);
-    }
+    printf("%s: %s, field: \"%s\", condition: %s", name, res_label, field_val->data.s, cdtn);
   } else {
-    if (is_skip) {
-      printf("%s: %s, condition: %s\n", name, res_label, cdtn);
-    } else {
-      printf("%s: %s, condition: %s, record: %s\n", name, res_label, cdtn, rcd);
-    }
+    printf("%s: %s, condition: %s", name, res_label, cdtn);
+  }
+  if (is_skip) {
+    putchar('\n');
+  } else {
+    printf(", record: %s\n", rcd);
   }
 
   if (children_val && children_val->type == MONGORY_TYPE_ARRAY && children_val->data.a) {
