@@ -233,12 +233,6 @@ mongory_value *mongory_value_wrap_s(mongory_memory_pool *pool, char *s_val) {
   if (!value)
     return NULL;
   value->type = MONGORY_TYPE_STRING;
-  // `mongory_string_cpy` handles the allocation and copying of the string.
-  // If `s_val` is NULL, `value->data.s` will be NULL.
-  // If allocation fails, `value->data.s` will also be NULL.
-  // TODO: This function should ideally return NULL if the string copy fails
-  // when `s_val` was not NULL, but this requires a more complex error handling
-  // strategy with the memory pool.
   value->data.s = mongory_string_cpy(pool, s_val);
   if (s_val != NULL && value->data.s == NULL) {
     return NULL;

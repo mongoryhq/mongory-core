@@ -162,43 +162,28 @@ static bool mongory_validate_type_error(mongory_memory_pool *pool, char *name, c
   return false;
 }
 
-bool mongory_validate_table(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line) {
-  if (!mongory_validate_pool(pool)) {
-    return false;
-  }
+static bool mongory_validate_value_type(mongory_memory_pool *pool, char *name, mongory_value *value,
+                                      mongory_type expected_type, const char *expected_name, void *payload_ptr,
+                                      char *file, int line) {
   if (!mongory_validate_ptr(pool, name, value, file, line)) {
     return false;
   }
-  if (value->type != MONGORY_TYPE_TABLE) {
-    return mongory_validate_type_error(pool, name, "Table", value, file, line);
+  if (value->type != expected_type) {
+    return mongory_validate_type_error(pool, name, expected_name, value, file, line);
   }
-  return mongory_validate_ptr(pool, name, value->data.t, file, line);
+  return mongory_validate_ptr(pool, name, payload_ptr, file, line);
+}
+
+bool mongory_validate_table(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line) {
+  return mongory_validate_value_type(pool, name, value, MONGORY_TYPE_TABLE, "Table", value ? value->data.t : NULL, file, line);
 }
 
 bool mongory_validate_array(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line) {
-  if (!mongory_validate_pool(pool)) {
-    return false;
-  }
-  if (!mongory_validate_ptr(pool, name, value, file, line)) {
-    return false;
-  }
-  if (value->type != MONGORY_TYPE_ARRAY) {
-    return mongory_validate_type_error(pool, name, "Array", value, file, line);
-  }
-  return mongory_validate_ptr(pool, name, value->data.a, file, line);
+  return mongory_validate_value_type(pool, name, value, MONGORY_TYPE_ARRAY, "Array", value ? value->data.a : NULL, file, line);
 }
 
 bool mongory_validate_string(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line) {
-  if (!mongory_validate_pool(pool)) {
-    return false;
-  }
-  if (!mongory_validate_ptr(pool, name, value, file, line)) {
-    return false;
-  }
-  if (value->type != MONGORY_TYPE_STRING) {
-    return mongory_validate_type_error(pool, name, "String", value, file, line);
-  }
-  return mongory_validate_ptr(pool, name, value->data.s, file, line);
+  return mongory_validate_value_type(pool, name, value, MONGORY_TYPE_STRING, "String", value ? value->data.s : NULL, file, line);
 }
 
 #endif // MONGORY_UTILS_C

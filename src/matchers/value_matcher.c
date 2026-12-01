@@ -33,19 +33,10 @@
  *
  * This function is used by field matchers, $not, and $size.
  * It checks the type of the input `value`.
- * - If `value` is an array, it may delegate to an `implicit_array_matcher`
- *   (via `composite->right`, if initialized). This path seems intended for
- *   more complex array matching scenarios where the condition itself might
- *   describe how array elements should be matched.
- * - Otherwise (if `value` is not an array, or if array-specific handling is
- *   not triggered), it uses the `composite->left` matcher. `composite->left`
- *   is typically set up by `mongory_matcher_value_delegate` to handle the
- *   specific type of the literal condition (e.g., equality for simple values,
- *   regex matcher for regex conditions, table condition matcher for table
- *   conditions).
+ * - If `value` is an array, it may delegate to a lazily constructed `implicit_array_matcher`.
+ * - Otherwise, it delegates to `literal->delegate_matcher`.
  *
- * @param matcher The `mongory_matcher` (expected to be a
- * `mongory_composite_matcher` where `left` and possibly `right` are set up).
+ * @param matcher The `mongory_value_matcher` instance.
  * @param value The `mongory_value` to evaluate against the matcher's condition.
  * @return True if the value matches, false otherwise.
  */
@@ -150,10 +141,8 @@ static inline mongory_matcher *mongory_matcher_value_delegate(mongory_memory_poo
  * @brief Match function for a field matcher.
  *
  * Extracts the value of `field_matcher->field` from the input `value`
- * (table or array). Then, applies the literal matching logic
- * (`mongory_matcher_value_match`) using the sub-matcher stored in
- * `composite.left` (which was set up by `literal_delegate` based on the
- * original condition for this field).
+ * (table or array), then applies `mongory_matcher_value_match` using
+ * `literal.delegate_matcher`.
  *
  * @param matcher Pointer to the `mongory_matcher` (a `mongory_field_matcher`).
  * @param value The input table or array to extract the field from.
@@ -216,8 +205,6 @@ static inline bool mongory_matcher_field_match(mongory_matcher *matcher, mongory
       field_value = mongory_internal_value_converter.shallow_convert(conversion_pool, field_value->data.ptr);
     }
   }
-  // Now, use the literal_match logic (which uses composite.left primarily)
-  // to match the extracted field_value.
   return mongory_matcher_value_match(matcher, field_value);
 }
 
@@ -413,7 +400,6 @@ static inline bool mongory_matcher_not_match(mongory_matcher *matcher, mongory_v
   if (!matcher) {
     return false;
   }
-  // literal_match uses composite.left (and sometimes .right for arrays)
   return !mongory_matcher_value_match(matcher, value);
 }
 
