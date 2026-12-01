@@ -200,6 +200,13 @@ void test_null_negation_on_non_object_root(void) {
 }
 
 void test_explain_shape_of_lifted_negation(void) {
+  mongory_matcher *lit = compile("{\"a\":null}");
+  mongory_value *lit_tree = mongory_matcher_explain_tree(lit, pool);
+  TEST_ASSERT_NOT_NULL(lit_tree);
+  TEST_ASSERT_EQUAL_STRING("Field", node_name(lit_tree));
+  TEST_ASSERT_EQUAL_STRING("a", lit_tree->data.t->get(lit_tree->data.t, "field")->data.s);
+  TEST_ASSERT_EQUAL_STRING("Eq", node_name(node_child(lit_tree, 0)));
+
   mongory_matcher *m = compile("{\"a\":{\"$ne\":null}}");
   mongory_value *tree = mongory_matcher_explain_tree(m, pool);
   TEST_ASSERT_NOT_NULL(tree);

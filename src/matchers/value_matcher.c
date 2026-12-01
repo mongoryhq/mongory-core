@@ -20,7 +20,6 @@
 #include "base_matcher.h"                   // For mongory_matcher_base_new
 #include "compare_matcher.h"                // For mongory_matcher_equal_new
 #include "composite_matcher.h"              // For mongory_matcher_composite_new, mongory_matcher_condition_new
-#include "existence_matcher.h"              // For mongory_matcher_exists_new (used by null_new)
 #include "matcher_traversable.h"
 #include "mongory-core/foundations/array.h" // For mongory_array access
 #include "mongory-core/foundations/table.h" // For mongory_table access
@@ -119,37 +118,14 @@ static inline bool mongory_matcher_value_match(mongory_matcher *matcher, mongory
 }
 
 /**
- * @brief Internal helper to create a specialized matcher for a `MONGORY_TYPE_NULL`
- * condition.
- *
- * This creates an OR condition:
- * (`value` IS MONGORY_TYPE_NULL) OR (`value` DOES NOT EXIST (evaluates to
- * false for $exists:true)). This means it matches actual BSON nulls or missing
- * fields.
- *
- * @param pool Memory pool for allocation.
- * @param condition The `mongory_value` which is of `MONGORY_TYPE_NULL`.
- * @return A composite matcher for the NULL condition, or NULL on failure.
- */
-static inline mongory_matcher *mongory_matcher_null_new(mongory_memory_pool *pool, void *extern_ctx) {
-  mongory_value *new_or_condition = MG_ARRAY_WRAP(pool, 2,
-    MG_TABLE_WRAP(pool, 1, "$eq", mongory_value_wrap_n(pool, NULL)),
-    MG_TABLE_WRAP(pool, 1, "$exists", mongory_value_wrap_b(pool, false))
-  );
-  if (!new_or_condition || pool->error != NULL) {
-    return NULL;
-  }
-  return mongory_matcher_or_new(pool, new_or_condition, extern_ctx);
-}
-
-/**
  * @brief Delegates creation of a simple literal matcher based on the
  * `condition`'s type.
  *
  * - Table condition: creates a `mongory_matcher_condition_new`.
  * - Regex condition: creates a `mongory_matcher_regex_new`.
- * - Null condition: creates a specialized `mongory_matcher_null_new`.
- * - Other types: creates an equality matcher (`mongory_matcher_equal_new`).
+ * - Other types (including `MONGORY_TYPE_NULL`, since `$eq: null` matches both
+ *   explicit `null` and missing): creates an equality matcher
+ *   (`mongory_matcher_equal_new`).
  *
  * @param pool Memory pool for allocation.
  * @param condition The literal value or condition table.
@@ -157,18 +133,15 @@ static inline mongory_matcher *mongory_matcher_null_new(mongory_memory_pool *poo
  */
 static inline mongory_matcher *mongory_matcher_value_delegate(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
   if (!condition)
-    return mongory_matcher_equal_new(pool, NULL, extern_ctx); // Or specific null matcher
+    return mongory_matcher_equal_new(pool, NULL, extern_ctx);
 
   switch (condition->type) {
   case MONGORY_TYPE_TABLE:
     return mongory_matcher_condition_new(pool, condition, extern_ctx);
   case MONGORY_TYPE_REGEX:
     return mongory_matcher_regex_new(pool, condition, extern_ctx);
-  case MONGORY_TYPE_NULL:
-    // When the condition is explicitly `null`, e.g. `{ field: null }`
-    return mongory_matcher_null_new(pool, extern_ctx);
   default:
-    // For boolean, int, double, string, array (equality), pointer, unsupported.
+    // For null, boolean, int, double, string, array (equality), pointer, unsupported.
     return mongory_matcher_equal_new(pool, condition, extern_ctx);
   }
 }
