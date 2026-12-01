@@ -186,6 +186,9 @@ static inline bool mongory_value_is_field_container(mongory_value *value) {
 }
 
 static inline bool mongory_matcher_negation_match(mongory_matcher *matcher, mongory_value *value) {
+  if (!matcher) {
+    return false;
+  }
   mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
   mongory_array *children = mongory_atomic_load_ptr_acquire(&composite->children);
   mongory_matcher *inner = children ? (mongory_matcher *)children->get(children, 0) : NULL;
@@ -198,6 +201,9 @@ static inline bool mongory_matcher_document_negation_match(mongory_matcher *matc
 
 mongory_matcher *mongory_matcher_negation_new(mongory_memory_pool *pool, mongory_matcher *inner, mongory_value *condition,
                                               bool document_only, void *extern_ctx) {
+  if (!MONGORY_VALIDATE_PTR(pool, inner)) {
+    return NULL;
+  }
   mongory_composite_matcher *composite = mongory_matcher_composite_new(pool, condition, extern_ctx);
   if (composite == NULL) {
     return NULL;
