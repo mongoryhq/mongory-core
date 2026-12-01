@@ -54,27 +54,9 @@ static inline void mongory_matcher_attach_children_parent(mongory_composite_matc
 // Core Composite Matcher Functions
 // ============================================================================
 mongory_composite_matcher *mongory_matcher_composite_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
-  if (!mongory_validate_pool(pool))
-    return NULL;
-  if (!mongory_compile_ctx_count_node(pool))
-    return NULL;
-
-  mongory_composite_matcher *composite = MG_ALLOC_PTR(pool, mongory_composite_matcher);
-  if (composite == NULL) {
-    pool->error = &MONGORY_ALLOC_ERROR;
-    return NULL; // Allocation failed.
-  }
-  // Initialize base matcher fields
-  composite->base.pool = pool;
-  composite->base.name = NULL;                                 // Specific name to be set by derived type if any
-  composite->base.match = NULL;                                // Specific match fn to be set by derived type
-  composite->base.original_match = NULL;
-  composite->base.condition = condition;
-  composite->base.traverse = mongory_matcher_composite_traverse;
-  composite->base.extern_ctx = extern_ctx;
-  composite->base.priority = 2.0;
-  composite->base.parent = NULL;
-  return composite;
+  return (mongory_composite_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_composite_matcher), condition, extern_ctx, NULL, mongory_matcher_composite_traverse,
+      NULL, 2.0);
 }
 
 /**

@@ -111,27 +111,12 @@ mongory_matcher *mongory_matcher_regex_with_options_new(mongory_memory_pool *poo
     return NULL;
   }
 
-  if (!mongory_compile_ctx_count_node(pool)) {
-    return NULL;
-  }
-
-  mongory_regex_matcher *matcher = MG_ALLOC_PTR(pool, mongory_regex_matcher);
+  mongory_regex_matcher *matcher = (mongory_regex_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_regex_matcher), condition, extern_ctx, mongory_matcher_regex_match,
+      mongory_matcher_leaf_traverse, "Regex", 20.0);
   if (!matcher) {
-    pool->error = &MONGORY_ALLOC_ERROR;
     return NULL;
   }
-  matcher->base.pool = pool;
-  matcher->base.condition = condition;
-  matcher->base.match = mongory_matcher_regex_match;
-  matcher->base.original_match = mongory_matcher_regex_match;
-  matcher->base.traverse = mongory_matcher_leaf_traverse;
-  matcher->base.extern_ctx = extern_ctx;
-  matcher->base.name = mongory_string_cpy(pool, "Regex");
-  if (!matcher->base.name) {
-    return NULL;
-  }
-  matcher->base.priority = 20.0;
-  matcher->base.parent = NULL;
   matcher->options = has_options ? mongory_string_cpy(pool, options->data.s) : NULL;
   if (has_options && !matcher->options) {
     return NULL;
@@ -178,27 +163,16 @@ mongory_matcher *mongory_matcher_custom_new(mongory_memory_pool *pool, char *key
   }
   if (mongory_custom_matcher_adapter.build == NULL)
     return NULL; // Custom matcher adapter not initialized.
-  if (!mongory_compile_ctx_count_node(pool))
-    return NULL;
-  mongory_custom_matcher *matcher = MG_ALLOC_PTR(pool, mongory_custom_matcher);
-  if (matcher == NULL) {
-    if (pool) {
-      pool->error = &MONGORY_ALLOC_ERROR;
-    }
+  mongory_custom_matcher *matcher = (mongory_custom_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_custom_matcher), condition, extern_ctx, mongory_matcher_custom_match,
+      mongory_matcher_leaf_traverse, NULL, 20.0);
+  if (!matcher) {
     return NULL;
   }
   mongory_matcher_custom_context *context = mongory_custom_matcher_adapter.build(key, condition, extern_ctx);
   if (context == NULL)
     return NULL;
-  matcher->base.pool = pool;
-  matcher->base.condition = condition;
   matcher->base.name = context->name;
-  matcher->base.match = mongory_matcher_custom_match;
-  matcher->base.original_match = mongory_matcher_custom_match;
-  matcher->base.traverse = mongory_matcher_leaf_traverse;
-  matcher->base.extern_ctx = extern_ctx;
   matcher->external_matcher = context->external_matcher;
-  matcher->base.priority = 20.0;
-  matcher->base.parent = NULL;
   return (mongory_matcher *)matcher;
 }

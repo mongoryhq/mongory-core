@@ -374,7 +374,8 @@ static mongory_value *mongory_matcher_build_explain_node(
     }
   } else if (matcher->traverse == mongory_matcher_value_traverse) {
     mongory_value_matcher *literal = (mongory_value_matcher *)matcher;
-    mongory_matcher *next = literal->implicit_array_matcher ? literal->implicit_array_matcher : literal->delegate_matcher;
+    mongory_matcher *arm = mongory_literal_load_implicit(literal);
+    mongory_matcher *next = arm ? arm : literal->delegate_matcher;
     if (next) {
       mongory_value *child_node = mongory_matcher_build_explain_node(next, pool, as_skip);
       if (!child_node || pool->error != NULL) {
@@ -441,7 +442,10 @@ mongory_value *mongory_matcher_explain_tree(mongory_matcher *matcher, mongory_me
   if (!MONGORY_VALIDATE_PTR(temp_pool, matcher)) {
     return NULL;
   }
-  return mongory_matcher_build_explain_node(matcher, temp_pool, false);
+  mongory_memory_pool_lock(matcher->pool);
+  mongory_value *tree = mongory_matcher_build_explain_node(matcher, temp_pool, false);
+  mongory_memory_pool_unlock(matcher->pool);
+  return tree;
 }
 
 void mongory_matcher_explain(mongory_matcher *matcher, mongory_memory_pool *temp_pool) {
@@ -491,7 +495,7 @@ static bool mongory_matcher_enable_trace_cb(mongory_matcher *matcher, mongory_ma
   matcher->match = mongory_matcher_traced_match;
   if (matcher->traverse == mongory_matcher_value_traverse) {
     mongory_value_matcher *literal = (mongory_value_matcher *)matcher;
-    if (literal->implicit_array_matcher && literal->delegate_matcher) {
+    if (mongory_literal_load_implicit(literal) && literal->delegate_matcher) {
       mongory_matcher_traverse_context delegate_ctx = {
           .level = ctx->level + 1,
           .acc = ctx->acc,
@@ -508,7 +512,7 @@ static bool mongory_matcher_disable_trace_cb(mongory_matcher *matcher, mongory_m
   matcher->trace_stack = NULL;
   if (matcher->traverse == mongory_matcher_value_traverse) {
     mongory_value_matcher *literal = (mongory_value_matcher *)matcher;
-    if (literal->implicit_array_matcher && literal->delegate_matcher) {
+    if (mongory_literal_load_implicit(literal) && literal->delegate_matcher) {
       mongory_matcher_traverse_context delegate_ctx = {
           .level = ctx->level + 1,
           .callback = ctx->callback,
@@ -584,7 +588,8 @@ static mongory_array *mongory_matcher_build_trace_nodes(
         }
       } else if (m->traverse == mongory_matcher_value_traverse) {
         mongory_value_matcher *lit = (mongory_value_matcher *)m;
-        mongory_matcher *next = lit->implicit_array_matcher ? lit->implicit_array_matcher : lit->delegate_matcher;
+        mongory_matcher *arm = mongory_literal_load_implicit(lit);
+        mongory_matcher *next = arm ? arm : lit->delegate_matcher;
         if (next && children->count == 0) {
           mongory_value *skip_node = mongory_matcher_build_explain_node(next, pool, true);
           if (!skip_node || pool->error != NULL) {

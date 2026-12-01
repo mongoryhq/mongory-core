@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stdio.h>  // For printf
 #include <stdlib.h> // For strtol
+#include <string.h> // For memset
 #include "matcher_traversable.h"
 #include "../foundations/utils.h"
 
@@ -114,97 +115,64 @@ void mongory_compile_ctx_restore_field(size_t saved_field_depth) {
  * @return mongory_matcher* Pointer to the newly allocated and partially
  * initialized matcher, or NULL if allocation fails.
  */
-mongory_matcher *mongory_matcher_base_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
+void *mongory_matcher_alloc_init(mongory_memory_pool *pool, size_t size, mongory_value *condition, void *extern_ctx,
+                                 mongory_matcher_match_func match_fn, mongory_matcher_traverse_func traverse_fn,
+                                 const char *name, double priority) {
   if (!mongory_validate_pool(pool)) {
-    return NULL; // Invalid memory pool.
+    return NULL;
   }
   if (!mongory_compile_ctx_count_node(pool)) {
     return NULL;
   }
-  mongory_matcher *matcher = MG_ALLOC_PTR(pool, mongory_matcher);
-  if (matcher == NULL) {
-    // Allocation failed, pool->alloc might set pool->error.
+  void *raw = MG_ALLOC(pool, size);
+  if (raw == NULL) {
     pool->error = &MONGORY_ALLOC_ERROR;
     return NULL;
   }
+  memset(raw, 0, size);
 
-  // Initialize common fields
-  matcher->original_match = NULL;
+  mongory_matcher *matcher = (mongory_matcher *)raw;
   matcher->pool = pool;
   matcher->condition = condition;
-  matcher->name = NULL;                            // Name is not set by base_new.
-  matcher->match = NULL;                           // Specific match function must be set by derived type.
-  matcher->traverse = mongory_matcher_leaf_traverse;
-  matcher->trace_stack = NULL;
-  matcher->trace_level = 0;
-  matcher->extern_ctx = extern_ctx;                // Set the external context.
-  matcher->priority = 1.0;                         // Set the priority to 1.0.
-  matcher->parent = NULL;                          // Attached later when wrapped by a parent.
-  return matcher;
+  matcher->match = match_fn;
+  matcher->original_match = match_fn;
+  matcher->traverse = traverse_fn ? traverse_fn : mongory_matcher_leaf_traverse;
+  matcher->extern_ctx = extern_ctx;
+  matcher->priority = priority;
+  if (name != NULL) {
+    matcher->name = mongory_string_cpy(pool, (char *)name);
+    if (matcher->name == NULL) {
+      return NULL;
+    }
+  }
+  return raw;
 }
 
-/**
- * @brief The match function for a matcher that always returns true.
- * @param matcher Unused.
- * @param value Unused.
- * @return Always true.
- */
+mongory_matcher *mongory_matcher_base_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
+  return (mongory_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_matcher), condition, extern_ctx, NULL, mongory_matcher_leaf_traverse, NULL, 1.0);
+}
+
 static inline bool mongory_matcher_always_true_match(mongory_matcher *matcher, mongory_value *value) {
-  (void)matcher; // Mark as unused to prevent compiler warnings.
-  (void)value;   // Mark as unused.
-  return true;   // This matcher always indicates a match.
+  (void)matcher;
+  (void)value;
+  return true;
 }
 
-/**
- * @brief Creates a matcher instance that will always evaluate to true.
- * Useful as a placeholder or for default cases.
- * @param pool Memory pool for allocation.
- * @param condition Condition (typically ignored by this matcher).
- * @return A new `mongory_matcher` or NULL on failure.
- */
 mongory_matcher *mongory_matcher_always_true_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
-  mongory_matcher *matcher = mongory_matcher_base_new(pool, condition, extern_ctx);
-  if (!matcher) {
-    return NULL;
-  }
-  matcher->match = mongory_matcher_always_true_match;
-  matcher->original_match = mongory_matcher_always_true_match;
-  matcher->name = mongory_string_cpy(pool, "Always True");
-  if (!matcher->name) {
-    return NULL;
-  }
-  return matcher;
+  return (mongory_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_matcher), condition, extern_ctx, mongory_matcher_always_true_match,
+      mongory_matcher_leaf_traverse, "Always True", 1.0);
 }
 
-/**
- * @brief The match function for a matcher that always returns false.
- * @param matcher Unused.
- * @param value Unused.
- * @return Always false.
- */
 static inline bool mongory_matcher_always_false_match(mongory_matcher *matcher, mongory_value *value) {
-  (void)matcher; // Mark as unused.
-  (void)value;   // Mark as unused.
-  return false;  // This matcher never indicates a match.
+  (void)matcher;
+  (void)value;
+  return false;
 }
 
-/**
- * @brief Creates a matcher instance that will always evaluate to false.
- * Useful for conditions that should never match.
- * @param pool Memory pool for allocation.
- * @param condition Condition (typically ignored by this matcher).
- * @return A new `mongory_matcher` or NULL on failure.
- */
 mongory_matcher *mongory_matcher_always_false_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx) {
-  mongory_matcher *matcher = mongory_matcher_base_new(pool, condition, extern_ctx);
-  if (!matcher) {
-    return NULL;
-  }
-  matcher->match = mongory_matcher_always_false_match;
-  matcher->original_match = mongory_matcher_always_false_match;
-  matcher->name = mongory_string_cpy(pool, "Always False");
-  if (!matcher->name) {
-    return NULL;
-  }
-  return matcher;
+  return (mongory_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_matcher), condition, extern_ctx, mongory_matcher_always_false_match,
+      mongory_matcher_leaf_traverse, "Always False", 1.0);
 }

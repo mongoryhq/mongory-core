@@ -54,7 +54,7 @@ static bool yyjson_table_each(mongory_table *self, void *acc, mongory_table_each
   yyjson_obj_foreach(tbl->obj, idx, max, key, val) {
     const char *k = yyjson_get_str(key);
     mongory_value *wrapped = yyjson_mongory_value_wrap_shallow(self->pool, val);
-    if (!callback((char *)k, wrapped, acc)) {
+    if (!wrapped || !callback((char *)k, wrapped, acc)) {
       return false;
     }
   }
@@ -119,7 +119,7 @@ static bool yyjson_array_each(mongory_array *self, void *acc, mongory_array_call
   yyjson_val *item;
   yyjson_arr_foreach(arr->arr, idx, max, item) {
     mongory_value *wrapped = yyjson_mongory_value_wrap_shallow(self->pool, item);
-    if (!callback(wrapped, acc)) {
+    if (!wrapped || !callback(wrapped, acc)) {
       return false;
     }
   }
@@ -284,7 +284,7 @@ bool mongory_matcher_match_json(mongory_matcher *matcher, const char *json_str, 
 
   char stack_buf[MONGORY_JSON_STACK_BUF_SIZE];
   yyjson_alc alc;
-  yyjson_read_err err;
+  yyjson_read_err err = {0};
   yyjson_doc *doc = NULL;
   bool used_stack_alc = false;
 
@@ -361,7 +361,7 @@ bool mongory_matcher_match_json_with_ctx(mongory_matcher *matcher,
   }
 
   yyjson_alc alc;
-  yyjson_read_err err;
+  yyjson_read_err err = {0};
   yyjson_doc *doc = NULL;
   bool used_ctx_alc = false;
 

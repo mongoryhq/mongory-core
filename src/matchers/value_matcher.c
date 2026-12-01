@@ -80,7 +80,7 @@ static inline bool mongory_matcher_value_match(mongory_matcher *matcher, mongory
   if (value != NULL && value->type == MONGORY_TYPE_ARRAY) {
     // Double-checked locking: lazy build runs only on the first array value seen,
     // keeping non-array matching and subsequent array matches lock-free.
-    mongory_matcher *arm = mongory_atomic_load_ptr_acquire(&literal->implicit_array_matcher);
+    mongory_matcher *arm = mongory_literal_load_implicit(literal);
     if (arm == NULL) {
       mongory_memory_pool *build_pool = literal->base.pool;
       mongory_memory_pool_lock(build_pool);
@@ -226,44 +226,24 @@ static mongory_matcher *mongory_matcher_path_field_new(mongory_memory_pool *pool
   if (!MONGORY_VALIDATE_PTR(pool, field_name)) {
     return NULL;
   }
-  if (!mongory_compile_ctx_count_node(pool)) {
-    return NULL;
-  }
-  mongory_field_matcher *field_m = MG_ALLOC_PTR(pool, mongory_field_matcher);
+  mongory_field_matcher *field_m = (mongory_field_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_field_matcher), condition_for_field, extern_ctx, mongory_matcher_field_match,
+      mongory_matcher_value_traverse, "Field", 1.0);
   if (field_m == NULL) {
-    pool->error = &MONGORY_ALLOC_ERROR;
     return NULL;
   }
   field_m->field = mongory_string_cpy(pool, field_name);
   if (field_m->field == NULL) {
     return NULL;
   }
-
-  // Initialize the base composite matcher part
-  field_m->literal.base.pool = pool;
-  field_m->literal.base.name = mongory_string_cpy(pool, "Field");
-  if (field_m->literal.base.name == NULL) {
-    return NULL;
-  }
-  field_m->literal.base.match = mongory_matcher_field_match;
-  field_m->literal.base.original_match = mongory_matcher_field_match;
-  field_m->literal.base.condition = condition_for_field; // Original condition for the field
-  field_m->literal.base.traverse = mongory_matcher_value_traverse;
-  field_m->literal.base.extern_ctx = extern_ctx;
   field_m->is_nested = mongory_compile_ctx_in_field();
-  // The 'left' child of the composite is the actual matcher for the field's value,
-  // determined by the type of 'condition_for_field'.
   mongory_compile_ctx_enter_field();
   field_m->literal.delegate_matcher = mongory_matcher_value_delegate(pool, condition_for_field, extern_ctx);
   mongory_compile_ctx_leave_field();
-  field_m->literal.implicit_array_matcher = NULL;
-
   if (field_m->literal.delegate_matcher == NULL) {
-    // Failed to create the delegate matcher for the condition.
     return NULL;
   }
   field_m->literal.base.priority = 1.0 + field_m->literal.delegate_matcher->priority;
-  field_m->literal.base.parent = NULL;
   field_m->literal.delegate_matcher->parent = (mongory_matcher *)field_m;
 
   return (mongory_matcher *)field_m;
@@ -438,45 +418,21 @@ static inline bool mongory_matcher_not_match(mongory_matcher *matcher, mongory_v
 }
 
 mongory_matcher *mongory_matcher_not_new(mongory_memory_pool *pool, mongory_value *condition_to_negate, void *extern_ctx) {
-  if (!mongory_validate_pool(pool)) {
+  if (!mongory_validate_pool(pool) || !mongory_compile_ctx_enter_depth(pool)) {
     return NULL;
   }
-  if (!mongory_compile_ctx_enter_depth(pool)) {
-    return NULL;
+  mongory_value_matcher *literal = (mongory_value_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_value_matcher), condition_to_negate, extern_ctx, mongory_matcher_not_match,
+      mongory_matcher_value_traverse, "Not", 2.0);
+  if (literal) {
+    literal->delegate_matcher = mongory_matcher_value_delegate(pool, condition_to_negate, extern_ctx);
+    if (literal->delegate_matcher) {
+      literal->base.priority = 2.0 + literal->delegate_matcher->priority;
+      literal->delegate_matcher->parent = (mongory_matcher *)literal;
+    } else {
+      literal = NULL;
+    }
   }
-  if (!mongory_compile_ctx_count_node(pool)) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  mongory_value_matcher *literal = MG_ALLOC_PTR(pool, mongory_value_matcher);
-  if (!literal) {
-    pool->error = &MONGORY_ALLOC_ERROR;
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-
-  // The 'left' child is the matcher for the condition being negated.
-  literal->delegate_matcher = mongory_matcher_value_delegate(pool, condition_to_negate, extern_ctx);
-  if (!literal->delegate_matcher) {
-    mongory_compile_ctx_leave_depth();
-    return NULL; // Failed to create delegate for the condition.
-  }
-  literal->implicit_array_matcher = NULL;
-
-  literal->base.pool = pool;
-  literal->base.condition = condition_to_negate;
-  literal->base.match = mongory_matcher_not_match;
-  literal->base.original_match = mongory_matcher_not_match;
-  literal->base.name = mongory_string_cpy(pool, "Not");
-  if (!literal->base.name) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  literal->base.traverse = mongory_matcher_value_traverse;
-  literal->base.extern_ctx = extern_ctx;
-  literal->base.priority = 2.0 + literal->delegate_matcher->priority;
-  literal->base.parent = NULL;
-  literal->delegate_matcher->parent = (mongory_matcher *)literal;
   mongory_compile_ctx_leave_depth();
   return (mongory_matcher *)literal;
 }
@@ -503,47 +459,21 @@ static inline bool mongory_matcher_size_match(mongory_matcher *matcher, mongory_
 }
 
 mongory_matcher *mongory_matcher_size_new(mongory_memory_pool *pool, mongory_value *size_condition, void *extern_ctx) {
-  if (!mongory_validate_pool(pool)) {
+  if (!mongory_validate_pool(pool) || !mongory_compile_ctx_enter_depth(pool)) {
     return NULL;
   }
-  if (!mongory_compile_ctx_enter_depth(pool)) {
-    return NULL;
+  mongory_value_matcher *literal = (mongory_value_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_value_matcher), size_condition, extern_ctx, mongory_matcher_size_match,
+      mongory_matcher_value_traverse, "Size", 1.0);
+  if (literal) {
+    literal->delegate_matcher = mongory_matcher_value_delegate(pool, size_condition, extern_ctx);
+    if (literal->delegate_matcher) {
+      literal->base.priority = 1.0 + (literal->delegate_matcher->priority / 2.0);
+      literal->delegate_matcher->parent = (mongory_matcher *)literal;
+    } else {
+      literal = NULL;
+    }
   }
-  if (!mongory_compile_ctx_count_node(pool)) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  mongory_value_matcher *literal = MG_ALLOC_PTR(pool, mongory_value_matcher);
-  if (!literal) {
-    pool->error = &MONGORY_ALLOC_ERROR;
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-
-  // The 'left' child is the matcher for the size_condition itself.
-  // E.g., if {$size: {$gt: 5}}, size_condition is {$gt: 5}, and
-  // composite.left becomes a "greater than 5" matcher.
-  literal->delegate_matcher = mongory_matcher_value_delegate(pool, size_condition, extern_ctx);
-  if (!literal->delegate_matcher) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  literal->implicit_array_matcher = NULL;
-
-  literal->base.pool = pool;
-  literal->base.condition = size_condition;
-  literal->base.match = mongory_matcher_size_match;
-  literal->base.original_match = mongory_matcher_size_match;
-  literal->base.name = mongory_string_cpy(pool, "Size");
-  if (!literal->base.name) {
-    mongory_compile_ctx_leave_depth();
-    return NULL;
-  }
-  literal->base.traverse = mongory_matcher_value_traverse;
-  literal->base.extern_ctx = extern_ctx;
-  literal->base.priority = 1.0 + (literal->delegate_matcher->priority / 2.0);
-  literal->base.parent = NULL;
-  literal->delegate_matcher->parent = (mongory_matcher *)literal;
   mongory_compile_ctx_leave_depth();
   return (mongory_matcher *)literal;
 }

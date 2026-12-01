@@ -51,7 +51,8 @@ bool mongory_matcher_value_traverse(mongory_matcher *matcher, mongory_matcher_tr
   if (!mongory_matcher_leaf_traverse(matcher, ctx))
     return false;
   mongory_value_matcher *literal = (mongory_value_matcher *)matcher;
-  mongory_matcher *next_matcher = literal->implicit_array_matcher ? literal->implicit_array_matcher : literal->delegate_matcher;
+  mongory_matcher *arm = mongory_literal_load_implicit(literal);
+  mongory_matcher *next_matcher = arm ? arm : literal->delegate_matcher;
   if (!next_matcher || !next_matcher->traverse) {
     ctx->acc = prev_acc;
     return true;

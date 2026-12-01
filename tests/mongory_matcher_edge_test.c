@@ -294,6 +294,44 @@ void test_native_regex_value_and_implicit_array_and_traverse_abort(void) {
   }
 }
 
+void test_pool_reset_reuse_zero_initializes_matchers(void) {
+  mongory_memory_pool *pool = mongory_memory_pool_new();
+  TEST_ASSERT_NOT_NULL(pool);
+  mongory_regex_func_set(prefix_regex_match);
+
+  // Fill arena memory with non-zero bytes so uninitialized fields after reset would blow up.
+  void *dirty = MG_ALLOC(pool, 1024);
+  TEST_ASSERT_NOT_NULL(dirty);
+  memset(dirty, 0xAA, 1024);
+
+  pool->reset(pool);
+
+  mongory_value *cond = MG_TABLE_WRAP(pool, 1,
+    "$or", MG_ARRAY_WRAP(pool, 3,
+      MG_TABLE_WRAP(pool, 1, "tags", MG_TABLE_WRAP(pool, 1, "$size", mongory_value_wrap_i(pool, 2))),
+      MG_TABLE_WRAP(pool, 1, "tags", MG_TABLE_WRAP(pool, 1, "$not", MG_TABLE_WRAP(pool, 1, "$size", mongory_value_wrap_i(pool, 0)))),
+      MG_TABLE_WRAP(pool, 1, "name", MG_TABLE_WRAP(pool, 1, "$regex", mongory_value_wrap_s(pool, "Al")))
+    )
+  );
+  mongory_matcher *m = mongory_matcher_new(pool, cond, NULL);
+  TEST_ASSERT_NOT_NULL(m);
+
+  mongory_value *arr_doc = MG_TABLE_WRAP(pool, 2,
+    "tags", MG_ARRAY_WRAP(pool, 2, mongory_value_wrap_s(pool, "a"), mongory_value_wrap_s(pool, "b")),
+    "name", mongory_value_wrap_s(pool, "Alice")
+  );
+  TEST_ASSERT_TRUE(mongory_matcher_match(m, arr_doc));
+
+  mongory_memory_pool *tmp = mongory_memory_pool_new();
+  TEST_ASSERT_NOT_NULL(tmp);
+  TEST_ASSERT_NOT_NULL(mongory_matcher_explain_tree(m, tmp));
+  TEST_ASSERT_TRUE(mongory_matcher_trace(m, arr_doc));
+  TEST_ASSERT_NULL(pool->error);
+  TEST_ASSERT_NULL(tmp->error);
+  tmp->free(tmp);
+  pool->free(pool);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_explain_trace_print_dotted_keys_and_nor);
@@ -301,5 +339,6 @@ int main(void) {
   RUN_TEST(test_composite_invalid_args_and_safety_limits);
   RUN_TEST(test_large_mixed_hash_in_matching);
   RUN_TEST(test_native_regex_value_and_implicit_array_and_traverse_abort);
+  RUN_TEST(test_pool_reset_reuse_zero_initializes_matchers);
   return UNITY_END();
 }

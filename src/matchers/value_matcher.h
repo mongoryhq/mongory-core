@@ -11,6 +11,7 @@
  * table.
  */
 
+#include "../foundations/memory_pool_private.h"
 #include "base_matcher.h"
 #include "mongory-core/foundations/memory_pool.h"
 #include "mongory-core/foundations/value.h"
@@ -22,6 +23,10 @@ typedef struct mongory_value_matcher {
   mongory_matcher *delegate_matcher;
   mongory_matcher *implicit_array_matcher;
 } mongory_value_matcher;
+
+static inline mongory_matcher *mongory_literal_load_implicit(mongory_value_matcher *literal) {
+  return mongory_atomic_load_ptr_acquire(&literal->implicit_array_matcher);
+}
 
 /**
  * @struct mongory_field_matcher

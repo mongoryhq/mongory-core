@@ -413,32 +413,12 @@ static inline bool mongory_matcher_in_match(mongory_matcher *matcher, mongory_va
 static mongory_inclusion_matcher *mongory_inclusion_matcher_alloc(mongory_memory_pool *pool, mongory_value *condition,
                                                                   void *extern_ctx, const char *name,
                                                                   mongory_matcher_match_func match_fn) {
-  if (!mongory_validate_pool(pool)) {
-    return NULL;
-  }
-  if (!mongory_compile_ctx_count_node(pool)) {
-    return NULL;
-  }
-  mongory_inclusion_matcher *inc = MG_ALLOC_PTR(pool, mongory_inclusion_matcher);
+  mongory_inclusion_matcher *inc = (mongory_inclusion_matcher *)mongory_matcher_alloc_init(
+      pool, sizeof(mongory_inclusion_matcher), condition, extern_ctx, match_fn, mongory_matcher_leaf_traverse,
+      name, 2.0);
   if (!inc) {
-    pool->error = &MONGORY_ALLOC_ERROR;
     return NULL;
   }
-
-  inc->base.original_match = match_fn;
-  inc->base.pool = pool;
-  inc->base.condition = condition;
-  inc->base.name = mongory_string_cpy(pool, (char *)name);
-  if (!inc->base.name) {
-    return NULL;
-  }
-  inc->base.match = match_fn;
-  inc->base.traverse = mongory_matcher_leaf_traverse;
-  inc->base.trace_stack = NULL;
-  inc->base.trace_level = 0;
-  inc->base.extern_ctx = extern_ctx;
-  inc->base.parent = NULL;
-  inc->set = NULL;
 
   mongory_array *cond_arr = condition->data.a;
   inc->has_null = false;

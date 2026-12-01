@@ -17,6 +17,7 @@
 #include "mongory-core/matchers/matcher.h" // For mongory_matcher structure
 #include "matcher_traversable.h"
 #include <stdbool.h>
+#include <stddef.h>
 
 /**
  * @brief Function pointer type for a matcher's core matching logic.
@@ -70,6 +71,10 @@ struct mongory_matcher {
  * @return mongory_matcher* A pointer to the newly allocated base matcher, or
  * NULL on allocation failure.
  */
+void *mongory_matcher_alloc_init(mongory_memory_pool *pool, size_t size, mongory_value *condition, void *extern_ctx,
+                                 mongory_matcher_match_func match_fn, mongory_matcher_traverse_func traverse_fn,
+                                 const char *name, double priority);
+
 mongory_matcher *mongory_matcher_base_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx);
 
 /**
