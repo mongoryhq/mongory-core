@@ -36,4 +36,4 @@ Measured on Apple M3 (`macOS arm64`) using `malloc_zone_statistics`:
 | `nested_and` (3 conditions, dot-path) | `6,375 B/matcher` | `4,186 B/matcher` | **`0 B`** |
 | `large_in_500` (500-item `$in` hash) | `129,293 B/matcher` | `29,294 B/matcher` | - |
 
-> For cross-language benchmarks, see [Mongory Central](https://mongoryhq.github.io/mongory-central/#benchmarks).
+> For cross-language benchmarks, see [Mongory Central](https://mongoryhq.github.io/mongory-central/?ref=mongory-core-perf#benchmarks).

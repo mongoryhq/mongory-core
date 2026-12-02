@@ -9,7 +9,7 @@
 
 **Zero-dependency C99 core engine for in-memory MongoDB-style query matching and rule evaluation.** Built on arena memory pools with OOM NULL-safety, it powers [`mongory-rb`](https://github.com/mongoryhq/mongory-rb) and [`mongory-py`](https://github.com/mongoryhq/mongory-py) and is verified against [`mongory-spec`](https://github.com/mongoryhq/mongory-spec).
 
-> **Ecosystem:** [Interactive Playground ↗](https://mongoryhq.github.io/mongory-central/) · [`mongory-rb` (Ruby)](https://github.com/mongoryhq/mongory-rb) · [`mongory-py` (Python)](https://github.com/mongoryhq/mongory-py) · [`mongory-go` (Go)](https://github.com/mongoryhq/mongory-go) · [`mongory-js` (TypeScript/JS)](https://github.com/mongoryhq/mongory-js) · [`mongory-spec`](https://github.com/mongoryhq/mongory-spec)
+> **Ecosystem:** [Interactive Playground ↗](https://mongoryhq.github.io/mongory-central/?ref=mongory-core-readme) · [`mongory-rb` (Ruby)](https://github.com/mongoryhq/mongory-rb) · [`mongory-py` (Python)](https://github.com/mongoryhq/mongory-py) · [`mongory-go` (Go)](https://github.com/mongoryhq/mongory-go) · [`mongory-js` (TypeScript/JS)](https://github.com/mongoryhq/mongory-js) · [`mongory-spec`](https://github.com/mongoryhq/mongory-spec)
 
 ## Quick Start
 
