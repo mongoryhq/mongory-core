@@ -49,7 +49,9 @@ static inline void mongory_mutex_destroy(mongory_mutex_t *mtx) { pthread_mutex_d
  * @brief The initial size in bytes for the first memory chunk allocated by the
  * pool.
  */
-#define MONGORY_INITIAL_CHUNK_SIZE 2048
+#ifndef MONGORY_INITIAL_CHUNK_SIZE
+#define MONGORY_INITIAL_CHUNK_SIZE 512
+#endif
 
 /**
  * @def MONGORY_ALIGN8(size)

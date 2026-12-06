@@ -20,7 +20,7 @@ void tearDown(void) {
   }
 }
 
-void test_initial_pool_size(void) { TEST_ASSERT_EQUAL(2048, pool_ctx->chunk_size); }
+void test_initial_pool_size(void) { TEST_ASSERT_EQUAL(512, pool_ctx->chunk_size); }
 
 void test_pool_allocation(void) {
   for (int i = 0; i < 1000; i++) {

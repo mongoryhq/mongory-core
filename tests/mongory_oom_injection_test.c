@@ -397,7 +397,7 @@ void test_global_allocator_hooks_and_pool_init_oom(void) {
 
     mongory_memory_pool *p = mongory_memory_pool_new();
     if (p) {
-      // Force chunk growth (initial chunk is 2048 bytes)
+      // Force chunk growth (initial chunk is 512 bytes)
       void *big = p->alloc(p, 4096);
       // Exercise pool->trace() under custom allocator
       void *ext = counting_fail_malloc(32);

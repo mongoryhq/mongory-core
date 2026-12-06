@@ -28,7 +28,7 @@ Measured on Apple M3 (`macOS arm64`) using `malloc_zone_statistics`:
 
 - **Production Source Size**: **45 files**, **7,277 non-empty C99 LOC** (`src/` + `include/`, `300.9 KB` raw / `58.9 KB` gzipped), **0 runtime dependencies**.
 - **Static Library**: `libmongory-core.a` = **`109.6 KB`** (`Release` build).
-- **Arena Pool Model (`MONGORY_INITIAL_CHUNK_SIZE = 2048` B)**: Each standalone matcher owns an arena pool (`own_pool`) so compiled AST nodes, key strings, and O(1) `$in` hash buckets are freed in O(1) chunks at matcher teardown.
+- **Arena Pool Model (`MONGORY_INITIAL_CHUNK_SIZE = 512` B)**: Each standalone matcher owns an arena pool (`own_pool`) so compiled AST nodes, key strings, and O(1) `$in` hash buckets are freed in O(1) chunks at matcher teardown.
 
 | Query | `own_pool` (1 pool / matcher) | `shared_pool` (incremental AST) | Match-Time `malloc` Delta (10,000 records) |
 |---|---:|---:|---:|

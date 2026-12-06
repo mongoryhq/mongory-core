@@ -97,16 +97,16 @@ void test_pool_chunk_cap_and_total_byte_limit(void) {
   // Cap geometric doubling at 4096 bytes and total budget at 8192 bytes.
   mongory_memory_pool_set_limits(pool, 4096, 8192);
 
-  // Initial chunk is 2048 bytes.
-  TEST_ASSERT_EQUAL_UINT(2048, mongory_memory_pool_total_bytes(pool));
+  // Initial chunk is 512 bytes.
+  TEST_ASSERT_EQUAL_UINT(512, mongory_memory_pool_total_bytes(pool));
 
-  // Allocate 3000 bytes -> triggers a 4096-byte chunk (total = 6144 <= 8192).
+  // Allocate 3000 bytes -> triggers a 3000-byte chunk (total = 3512 <= 8192).
   void *p1 = MG_ALLOC(pool, 3000);
   TEST_ASSERT_NOT_NULL(p1);
-  TEST_ASSERT_EQUAL_UINT(6144, mongory_memory_pool_total_bytes(pool));
+  TEST_ASSERT_EQUAL_UINT(3512, mongory_memory_pool_total_bytes(pool));
 
-  // Allocate another 3000 bytes -> would exceed 8192 total budget -> must fail cleanly.
-  void *p2 = MG_ALLOC(pool, 3000);
+  // Allocate 5000 bytes -> would exceed 8192 total budget -> must fail cleanly.
+  void *p2 = MG_ALLOC(pool, 5000);
   TEST_ASSERT_NULL(p2);
   TEST_ASSERT_EQUAL_PTR(&MONGORY_ALLOC_ERROR, pool->error);
   TEST_ASSERT_EQUAL(MONGORY_ERROR_MEMORY, pool->error->type);
@@ -137,13 +137,13 @@ void test_pool_reset_then_larger_allocation_safe(void) {
 void test_string_buffer_oom_safety(void) {
   mongory_memory_pool *pool = mongory_memory_pool_new();
   TEST_ASSERT_NOT_NULL(pool);
-  // Allow only the initial 2048-byte chunk.
-  mongory_memory_pool_set_limits(pool, 2048, 2048);
+  // Allow only the initial 512-byte chunk.
+  mongory_memory_pool_set_limits(pool, 512, 512);
 
   mongory_string_buffer *buf = mongory_string_buffer_new(pool);
   TEST_ASSERT_NOT_NULL(buf);
 
-  // Repeatedly append until pool hits its 2048-byte limit; must never crash.
+  // Repeatedly append until pool hits its 512-byte limit; must never crash.
   for (int i = 0; i < 200; i++) {
     mongory_string_buffer_append(buf, "0123456789abcdef");
     mongory_string_buffer_appendf(buf, ":%d", i);
@@ -180,8 +180,8 @@ void test_matcher_compile_oom_sweep(void) {
   for (size_t budget = 2048; budget <= 8192; budget += 256) {
     mongory_memory_pool *pool = mongory_memory_pool_new();
     TEST_ASSERT_NOT_NULL(pool);
-    // Exhaust most of the initial 2048-byte chunk first so OOM happens early.
-    (void)MG_ALLOC(pool, 1900);
+    // Exhaust most of the initial 512-byte chunk first so OOM happens early.
+    (void)MG_ALLOC(pool, 400);
     mongory_memory_pool_set_limits(pool, 512, budget);
 
     mongory_matcher *m = mongory_matcher_new(pool, cond, NULL);
@@ -190,8 +190,8 @@ void test_matcher_compile_oom_sweep(void) {
       TEST_ASSERT_EQUAL(MONGORY_ERROR_MEMORY, pool->error->type);
     } else {
       mongory_memory_pool *eval_pool = mongory_memory_pool_new();
-      mongory_memory_pool_set_limits(eval_pool, 2048, 2048);
-      (void)MG_ALLOC(eval_pool, 1900);
+      mongory_memory_pool_set_limits(eval_pool, 512, 512);
+      (void)MG_ALLOC(eval_pool, 400);
       (void)mongory_matcher_explain_tree(m, eval_pool);
       eval_pool->free(eval_pool);
     }
