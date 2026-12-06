@@ -15,7 +15,6 @@ static mongory_memory_pool *g_pool = NULL;
 static mongory_regex_func g_saved_regex_func = NULL;
 
 void setUp(void) {
-  mongory_init();
   g_saved_regex_func = mongory_internal_regex_adapter.match_func;
   g_pool = mongory_memory_pool_new();
   mongory_max_depth_set(MONGORY_DEFAULT_MAX_DEPTH);
@@ -31,7 +30,6 @@ void tearDown(void) {
     g_pool->free(g_pool);
     g_pool = NULL;
   }
-  mongory_cleanup();
 }
 
 // ============================================================================

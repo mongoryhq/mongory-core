@@ -77,7 +77,6 @@ static mongory_value *yyjson_to_value(mongory_memory_pool *pool, yyjson_val *nod
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   static bool initialized = false;
   if (!initialized) {
-    mongory_init();
     mongory_regex_func_set(fuzz_json_regex_match);
     mongory_regex_options_func_set(fuzz_json_regex_options_match);
     initialized = true;
@@ -203,7 +202,6 @@ int main(void) {
   for (size_t i = 0; i < count; i++) {
     LLVMFuzzerTestOneInput((const uint8_t *)seeds[i], seed_lens[i]);
   }
-  mongory_cleanup();
   printf("mongory-core json fuzz smoke passed (%zu seeds)\n", count);
   return 0;
 }
@@ -221,7 +219,6 @@ int main(void) {
       LLVMFuzzerTestOneInput((const uint8_t *)buf, (size_t)len);
     }
   }
-  mongory_cleanup();
   return 0;
 }
 #else
@@ -231,7 +228,6 @@ int main(void) {
   if (len > 0) {
     LLVMFuzzerTestOneInput(buf, len);
   }
-  mongory_cleanup();
   return 0;
 }
 #endif

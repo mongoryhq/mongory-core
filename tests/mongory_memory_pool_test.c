@@ -151,7 +151,6 @@ void test_large_alloc_preserves_current_chunk_and_resets_cleanly(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  mongory_init();
   RUN_TEST(test_initial_pool_size);
   RUN_TEST(test_pool_allocation);
   RUN_TEST(test_string_allocation);
@@ -161,6 +160,5 @@ int main(void) {
   RUN_TEST(test_multiple_resets_are_idempotent);
   RUN_TEST(test_reset_does_not_clear_traced_memory);
   RUN_TEST(test_large_alloc_preserves_current_chunk_and_resets_cleanly);
-  mongory_cleanup();
   return UNITY_END();
 }

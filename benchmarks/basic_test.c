@@ -53,7 +53,6 @@ bool mongory_array_free_yyjson_doc(mongory_value *item, void *acc) {
 
 int main() {
   srand((unsigned int)time(NULL));
-  mongory_init();
   mongory_value_converter_shallow_convert_set((mongory_shallow_convert_func)yyjson_to_mongory_value_shallow_convert);
 
   mongory_memory_pool *matcher_pool = mongory_memory_pool_new();
@@ -76,6 +75,5 @@ int main() {
 
   json_array->each(json_array, NULL, mongory_array_free_yyjson_doc);
   matcher_pool->free(matcher_pool);
-  mongory_cleanup();
   return 0;
 }

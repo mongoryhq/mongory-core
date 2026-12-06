@@ -158,7 +158,6 @@ void test_regex_options_without_options_adapter_fails(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  mongory_init();
   RUN_TEST(test_regex_matcher_match);
   RUN_TEST(test_regex_matcher_match_with_invalid_condition);
   RUN_TEST(test_regex_matcher_match_with_invalid_value);
@@ -170,6 +169,5 @@ int main(void) {
   RUN_TEST(test_regex_options_non_string_fails);
   RUN_TEST(test_regex_options_with_compiled_regex_fails);
   RUN_TEST(test_regex_options_without_options_adapter_fails);
-  mongory_cleanup();
   return UNITY_END();
 }

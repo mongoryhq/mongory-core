@@ -129,13 +129,11 @@ void test_array_sort_by(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  mongory_init();
   RUN_TEST(test_array_creation);
   RUN_TEST(test_array_push_and_get);
   RUN_TEST(test_array_set);
   RUN_TEST(test_array_each);
   RUN_TEST(test_array_out_of_bounds);
   RUN_TEST(test_array_sort_by);
-  mongory_cleanup();
   return UNITY_END();
 }

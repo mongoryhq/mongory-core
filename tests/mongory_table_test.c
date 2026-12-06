@@ -116,12 +116,10 @@ void test_table_capacity_and_rehash(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  mongory_init();
   RUN_TEST(test_table_set_and_get);
   RUN_TEST(test_table_delete);
   RUN_TEST(test_table_each);
   RUN_TEST(test_table_get_nonexistent);
   RUN_TEST(test_table_capacity_and_rehash);
-  mongory_cleanup();
   return UNITY_END();
 }

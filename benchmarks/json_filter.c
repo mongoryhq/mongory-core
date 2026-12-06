@@ -17,7 +17,6 @@ static double elapsed_ms(struct timespec a, struct timespec b) {
 }
 
 int main(void) {
-  mongory_init();
 
   // Realistic wide JSON documents (20+ fields) where the query only inspects 2 fields.
   char **docs = (char **)malloc(sizeof(char *) * JSON_BENCH_RECORDS);
@@ -90,6 +89,5 @@ int main(void) {
   for (int i = 0; i < JSON_BENCH_RECORDS; i++) free(docs[i]);
   free(docs);
   free(lens);
-  mongory_cleanup();
   return (deep_matched == shallow_matched) ? 0 : 1;
 }

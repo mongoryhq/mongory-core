@@ -271,7 +271,6 @@ void test_max_nodes_limit_and_large_in_counts_as_one(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  mongory_init();
   RUN_TEST(test_custom_pool_oom_injection_on_matcher_compile);
   RUN_TEST(test_pool_chunk_cap_and_total_byte_limit);
   RUN_TEST(test_pool_reset_then_larger_allocation_safe);
@@ -279,6 +278,5 @@ int main(void) {
   RUN_TEST(test_matcher_compile_oom_sweep);
   RUN_TEST(test_max_depth_limit);
   RUN_TEST(test_max_nodes_limit_and_large_in_counts_as_one);
-  mongory_cleanup();
   return UNITY_END();
 }

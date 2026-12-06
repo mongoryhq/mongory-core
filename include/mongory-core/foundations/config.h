@@ -6,10 +6,8 @@
  * @brief Defines global configuration functions and types for the Mongory
  * library.
  *
- * This includes initialization and cleanup routines, as well as functions
- * for setting up custom behaviors like regex matching and value conversion.
- * It also provides a string copying utility that uses the library's memory
- * pool.
+ * This includes functions for setting up custom behaviors like regex matching,
+ * custom matchers, limits, allocators, and value conversion.
  */
 
 #include "mongory-core/foundations/memory_pool.h"
@@ -78,24 +76,6 @@ typedef char* (*mongory_regex_stringify_func)(mongory_memory_pool *pool, mongory
  * @return mongory_value* A new mongory_value, or NULL on failure.
  */
 typedef mongory_value *(*mongory_shallow_convert_func)(mongory_memory_pool *pool, void *value);
-
-/**
- * @brief Initializes the Mongory library.
- *
- * Sets up internal structures, including the global memory pool,
- * regex adapter, matcher mapping, and value converter. This function
- * should be called before any other Mongory library functions are used.
- * It also registers the default set of matchers (e.g., $in, $eq).
- */
-void mongory_init();
-
-/**
- * @brief Cleans up resources used by the Mongory library.
- *
- * Frees the internal memory pool and resets global pointers. This should
- * be called when the library is no longer needed to prevent memory leaks.
- */
-void mongory_cleanup();
 
 /**
  * @brief Sets the custom regex matching function.

@@ -96,7 +96,6 @@ static bool plain_large_in_500(mongory_value *rec, void *ctx) {
 }
 
 int main(void) {
-  mongory_init();
   mongory_memory_pool *pool = mongory_memory_pool_new();
 
   mongory_value **records = (mongory_value **)malloc(sizeof(mongory_value *) * BENCH_RECORDS);
@@ -222,6 +221,5 @@ int main(void) {
 
   free(records);
   pool->free(pool);
-  mongory_cleanup();
   return 0;
 }

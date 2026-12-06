@@ -194,13 +194,11 @@ void execute_test_case(char *file_name, mongory_test_context *context) {
 }
 
 void setup_test_environment(void) {
-  mongory_init();
   test_pool = mongory_memory_pool_new();
   TEST_ASSERT_NOT_NULL(test_pool);
 }
 
 void teardown_test_environment(void) {
-  mongory_cleanup();
   if (test_pool) {
     test_pool->free(test_pool);
     test_pool = NULL;

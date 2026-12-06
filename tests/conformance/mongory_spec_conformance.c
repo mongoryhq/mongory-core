@@ -239,16 +239,12 @@ int main(int argc, char **argv) {
     fprintf(stderr, "usage: %s <fixture.json> [<fixture.json> ...]\n", argv[0]);
     return 2;
   }
-
-  mongory_init();
   mongory_regex_func_set(spec_regex_match);
   mongory_regex_options_func_set(spec_regex_options_match);
 
   for (int i = 1; i < argc; i++) {
     run_file(argv[i]);
   }
-
-  mongory_cleanup();
 
   printf("mongory-spec conformance: %d assertions, %d failures\n", total_assertions, total_failures);
   return total_failures == 0 ? 0 : 1;

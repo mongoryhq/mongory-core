@@ -145,7 +145,6 @@ void test_compare_equal_and_not_equal_on_array(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  mongory_init();
   RUN_TEST(test_compare_equal);
   RUN_TEST(test_compare_not_equal);
   RUN_TEST(test_compare_greater_than);
@@ -153,6 +152,5 @@ int main(void) {
   RUN_TEST(test_compare_greater_than_or_equal);
   RUN_TEST(test_compare_less_than_or_equal);
   RUN_TEST(test_compare_equal_and_not_equal_on_array);
-  mongory_cleanup();
   return UNITY_END();
 }

@@ -11,7 +11,6 @@
 #include "test_helper.h"
 
 void setUp(void) {
-  mongory_init();
   mongory_max_depth_set(MONGORY_DEFAULT_MAX_DEPTH);
   mongory_max_nodes_set(MONGORY_DEFAULT_MAX_NODES);
 }
@@ -24,7 +23,6 @@ void tearDown(void) {
   mongory_global_free_set(NULL);
   mongory_max_depth_set(MONGORY_DEFAULT_MAX_DEPTH);
   mongory_max_nodes_set(MONGORY_DEFAULT_MAX_NODES);
-  mongory_cleanup();
 }
 
 // ============================================================================
@@ -354,7 +352,7 @@ void test_oom_trace_tree_and_value_stringify(void) {
 
 // ============================================================================
 // 5. Global allocator hooks (mongory_global_malloc_set / mongory_global_free_set)
-//    & pool / mongory_init OOM rollback with leak accounting
+//    & pool OOM rollback with leak accounting
 // ============================================================================
 
 static size_t g_global_alloc_remaining = 0;
@@ -382,9 +380,6 @@ static void counting_free(void *ptr) {
 }
 
 void test_global_allocator_hooks_and_pool_init_oom(void) {
-  // Clean up default pool before swapping global allocator
-  mongory_cleanup();
-
   mongory_global_malloc_set(counting_fail_malloc);
   mongory_global_free_set(counting_free);
 
@@ -421,28 +416,9 @@ void test_global_allocator_hooks_and_pool_init_oom(void) {
   }
   TEST_ASSERT_TRUE(pool_full_ok);
 
-  // 2. Sweep mongory_init() OOM from 0..10 (covers pool init & matcher mapping init failures)
-  bool init_ok = false;
-  for (size_t limit = 0; limit < 15; limit++) {
-    g_global_alloc_remaining = limit;
-    g_global_alloc_count = 0;
-    g_global_free_count = 0;
-
-    mongory_init();
-    bool has_eq = (mongory_matcher_build_func_get("$eq") != NULL);
-    mongory_cleanup();
-    TEST_ASSERT_EQUAL_UINT(g_global_alloc_count, g_global_free_count);
-    if (has_eq) {
-      init_ok = true;
-      break;
-    }
-  }
-  TEST_ASSERT_TRUE(init_ok);
-
   // Restore defaults via NULL
   mongory_global_malloc_set(NULL);
   mongory_global_free_set(NULL);
-  mongory_init();
   TEST_ASSERT_NOT_NULL(mongory_matcher_build_func_get("$eq"));
 }
 

@@ -155,7 +155,6 @@ void test_string_buffer_large_formatted_string(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  mongory_init();
 
   RUN_TEST(test_string_buffer_creation);
   RUN_TEST(test_string_buffer_append);
@@ -169,7 +168,5 @@ int main(void) {
   RUN_TEST(test_string_buffer_cstr_consistency);
   RUN_TEST(test_string_buffer_after_clear_and_reuse);
   RUN_TEST(test_string_buffer_large_formatted_string);
-
-  mongory_cleanup();
   return UNITY_END();
 }

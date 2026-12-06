@@ -20,7 +20,6 @@
 #include <mongory-core.h>
 
 int main(void) {
-    mongory_init();
     mongory_memory_pool *pool = mongory_memory_pool_new();
 
     mongory_value *doc = MG_TABLE_WRAP(pool, 3,
@@ -39,7 +38,6 @@ int main(void) {
     printf("%s\n", is_match ? "match" : "no match");
 
     pool->free(pool);
-    mongory_cleanup();
     return 0;
 }
 ```

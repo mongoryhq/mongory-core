@@ -151,7 +151,6 @@ static bool fuzz_regex_options_match(mongory_memory_pool *pool, mongory_value *p
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   static bool initialized = false;
   if (!initialized) {
-    mongory_init();
     mongory_regex_func_set(fuzz_regex_match);
     mongory_regex_options_func_set(fuzz_regex_options_match);
     initialized = true;
@@ -240,7 +239,6 @@ int main(void) {
     }
     LLVMFuzzerTestOneInput(buf, len);
   }
-  mongory_cleanup();
   printf("mongory-core fuzz smoke passed (%d iterations)\n", iters);
   return 0;
 }
@@ -258,7 +256,6 @@ int main(void) {
       LLVMFuzzerTestOneInput((const uint8_t *)buf, (size_t)len);
     }
   }
-  mongory_cleanup();
   return 0;
 }
 #else
@@ -268,7 +265,6 @@ int main(void) {
   if (len > 0) {
     LLVMFuzzerTestOneInput(buf, len);
   }
-  mongory_cleanup();
   return 0;
 }
 #endif

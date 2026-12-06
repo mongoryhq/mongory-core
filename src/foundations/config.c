@@ -1,12 +1,10 @@
 /**
  * @file config.c
- * @brief Implements global configuration and initialization for the Mongory
- * library.
+ * @brief Implements global configuration and static built-in operator lookup
+ * for the Mongory library.
  *
- * This file manages the lifecycle of global resources such as the internal
- * memory pool, regex adapter, matcher registration table, and value converters.
- * It provides the `mongory_init` and `mongory_cleanup` functions, as well as
- * setters for customizable components and a string copy utility.
+ * This file manages global adapters (regex, value converter, custom matcher),
+ * compile limits, allocator hooks, and lock-free lookup for built-in matchers.
  */
 #include "mongory-core/foundations/config.h"
 #include "../matchers/base_matcher.h"      // For mongory_matcher_build_func
@@ -18,9 +16,9 @@
 #include "../matchers/external_matcher.h"     // For specific matcher constructors
 #include "config_private.h"                // For mongory_regex_adapter, mongory_value_converter, etc.
 #include "mongory-core/foundations/memory_pool.h"
-#include "mongory-core/foundations/table.h"
 #include "mongory-core/foundations/value.h"
 #include <stdlib.h>
+#include <string.h>
 
 #if defined(_WIN32)
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -46,16 +44,12 @@ static char *mongory_regex_default_stringify_func(mongory_memory_pool *pool, mon
 mongory_global_malloc_func mongory_global_malloc = malloc;
 mongory_global_free_func mongory_global_free = free;
 
-// Global internal memory pool for the library.
-mongory_memory_pool *mongory_internal_pool = NULL;
 // Global adapter for regex operations.
 mongory_regex_adapter mongory_internal_regex_adapter = {
   .match_func = mongory_regex_default_func,
   .options_match_func = NULL,
   .stringify_func = mongory_regex_default_stringify_func,
 };
-// Global table mapping matcher names (e.g., "$eq") to their build functions.
-mongory_table *mongory_matcher_mapping = NULL;
 // Global converter for handling external data types.
 mongory_value_converter mongory_internal_value_converter = {
   .shallow_convert = NULL,
@@ -71,17 +65,32 @@ bool mongory_matcher_trace_result_colorful = true;
 static size_t mongory_compile_max_depth = MONGORY_DEFAULT_MAX_DEPTH;
 static size_t mongory_compile_max_nodes = MONGORY_DEFAULT_MAX_NODES;
 
-/**
- * @brief Initializes the internal memory pool if it hasn't been already.
- * This pool is used for allocations by various library components.
- */
-static inline void mongory_internal_pool_init() {
-  if (mongory_internal_pool != NULL) {
-    return; // Already initialized.
-  }
-  mongory_internal_pool = mongory_memory_pool_new();
-  // TODO: Add error handling if mongory_memory_pool_new returns NULL.
-}
+typedef struct mongory_builtin_matcher_entry {
+  const char *name;
+  mongory_matcher_build_func build_func;
+} mongory_builtin_matcher_entry;
+
+// Sorted lexicographically by name for lock-free binary search.
+static const mongory_builtin_matcher_entry mongory_builtin_matchers[] = {
+  {"$and", mongory_matcher_and_new},
+  {"$elemMatch", mongory_matcher_elem_match_new},
+  {"$eq", mongory_matcher_equal_new},
+  {"$every", mongory_matcher_every_new},
+  {"$exists", mongory_matcher_exists_new},
+  {"$gt", mongory_matcher_greater_than_new},
+  {"$gte", mongory_matcher_greater_than_or_equal_new},
+  {"$in", mongory_matcher_in_new},
+  {"$lt", mongory_matcher_less_than_new},
+  {"$lte", mongory_matcher_less_than_or_equal_new},
+  {"$ne", mongory_matcher_not_equal_new},
+  {"$nin", mongory_matcher_not_in_new},
+  {"$nor", mongory_matcher_nor_new},
+  {"$not", mongory_matcher_not_new},
+  {"$or", mongory_matcher_or_new},
+  {"$present", mongory_matcher_present_new},
+  {"$regex", mongory_matcher_regex_new},
+  {"$size", mongory_matcher_size_new},
+};
 
 /**
  * @brief Default regex function that always returns false.
@@ -130,85 +139,30 @@ void mongory_regex_stringify_func_set(mongory_regex_stringify_func func) {
   mongory_internal_regex_adapter.stringify_func = func;
 }
 /**
- * @brief Initializes the matcher mapping table if it hasn't been already.
- * This table stores registrations of matcher names to their constructor
- * functions.
- */
-static inline void mongory_matcher_mapping_init() {
-  if (mongory_matcher_mapping != NULL) {
-    return; // Already initialized.
-  }
-
-  // Ensure the internal pool is initialized first.
-  mongory_internal_pool_init();
-  if (mongory_internal_pool == NULL) {
-    return; // Cannot proceed if pool initialization failed.
-  }
-
-  mongory_matcher_mapping = mongory_table_new(mongory_internal_pool);
-  if (mongory_matcher_mapping == NULL) {
-    // TODO: Set error state.
-    return;
-  }
-}
-
-/**
- * @brief Registers a matcher build function with a given name.
- * The build function is stored in the global matcher mapping table.
- * @param name The name of the matcher (e.g., "$eq", "$in").
- * @param build_func A function pointer to the matcher's constructor.
- */
-static void mongory_matcher_register_unlocked(char *name, mongory_matcher_build_func build_func) {
-  if (!name || !build_func) {
-    return;
-  }
-  // Ensure mapping is initialized.
-  if (mongory_matcher_mapping == NULL) {
-    mongory_matcher_mapping_init();
-    if (mongory_matcher_mapping == NULL) {
-      // TODO: Set error: Cannot register if mapping init failed.
-      return;
-    }
-  }
-
-  // Wrap the function pointer in a mongory_value to store in the table.
-  mongory_value *value = mongory_value_wrap_ptr(mongory_internal_pool, build_func);
-  if (value == NULL) {
-    // TODO: Set error: Failed to wrap pointer.
-    return;
-  }
-
-  mongory_matcher_mapping->set(mongory_matcher_mapping, name, value);
-  // TODO: Check return value of set?
-}
-
-void mongory_matcher_register(char *name, mongory_matcher_build_func build_func) {
-  mongory_config_lock();
-  mongory_matcher_register_unlocked(name, build_func);
-  mongory_config_unlock();
-}
-
-/**
- * @brief Retrieves a matcher build function by its name from the global
- * mapping.
+ * @brief Retrieves a built-in matcher build function by its name.
  * @param name The name of the matcher to retrieve.
  * @return mongory_matcher_build_func A function pointer to the matcher's
  * constructor, or NULL if not found.
  */
 mongory_matcher_build_func mongory_matcher_build_func_get(char *name) {
-  if (!name) {
+  if (!name || name[0] != '$') {
     return NULL;
   }
-  mongory_config_lock();
-  mongory_matcher_build_func result = NULL;
-  if (mongory_matcher_mapping != NULL) {
-    mongory_value *value = mongory_matcher_mapping->get(mongory_matcher_mapping, name);
-    if (value != NULL && value->type == MONGORY_TYPE_POINTER) {
-      result = (mongory_matcher_build_func)value->data.ptr;
+  size_t lo = 0;
+  size_t hi = sizeof(mongory_builtin_matchers) / sizeof(mongory_builtin_matchers[0]);
+  while (lo < hi) {
+    size_t mid = lo + (hi - lo) / 2;
+    int cmp = strcmp(name, mongory_builtin_matchers[mid].name);
+    if (cmp == 0) {
+      return mongory_builtin_matchers[mid].build_func;
+    }
+    if (cmp < 0) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
     }
   }
-  mongory_config_unlock();
-  return result;
+  return NULL;
 }
 
 /**
@@ -271,67 +225,5 @@ void mongory_global_malloc_set(mongory_global_malloc_func func) {
 void mongory_global_free_set(mongory_global_free_func func) {
   mongory_config_lock();
   mongory_global_free = func ? func : free;
-  mongory_config_unlock();
-}
-
-/**
- * @brief Initializes all core Mongory library components.
- * This includes the internal memory pool, regex adapter, matcher mapping table,
- * and value converter. It then registers all standard matcher types.
- * This function MUST be called before using most other library features.
- */
-void mongory_init() {
-  mongory_config_lock();
-  // Initialize all global components. Order can be important if one init
-  // depends on another (e.g., most depend on the pool).
-  mongory_internal_pool_init();
-  mongory_matcher_mapping_init();
-
-  // Register all standard matchers.
-  // Note: These registrations rely on mongory_internal_pool and
-  // mongory_matcher_mapping being successfully initialized.
-  // TODO: Add checks to ensure initializations were successful before
-  // proceeding.
-  mongory_matcher_register_unlocked("$in", mongory_matcher_in_new);
-  mongory_matcher_register_unlocked("$nin", mongory_matcher_not_in_new);
-  mongory_matcher_register_unlocked("$eq", mongory_matcher_equal_new);
-  mongory_matcher_register_unlocked("$ne", mongory_matcher_not_equal_new);
-  mongory_matcher_register_unlocked("$gt", mongory_matcher_greater_than_new);
-  mongory_matcher_register_unlocked("$gte", mongory_matcher_greater_than_or_equal_new);
-  mongory_matcher_register_unlocked("$lt", mongory_matcher_less_than_new);
-  mongory_matcher_register_unlocked("$lte", mongory_matcher_less_than_or_equal_new);
-  mongory_matcher_register_unlocked("$exists", mongory_matcher_exists_new);
-  mongory_matcher_register_unlocked("$present", mongory_matcher_present_new);
-  mongory_matcher_register_unlocked("$regex", mongory_matcher_regex_new);
-  mongory_matcher_register_unlocked("$and", mongory_matcher_and_new);
-  mongory_matcher_register_unlocked("$or", mongory_matcher_or_new);
-  mongory_matcher_register_unlocked("$nor", mongory_matcher_nor_new);
-  mongory_matcher_register_unlocked("$elemMatch", mongory_matcher_elem_match_new);
-  mongory_matcher_register_unlocked("$every", mongory_matcher_every_new);
-  mongory_matcher_register_unlocked("$not", mongory_matcher_not_new);
-  mongory_matcher_register_unlocked("$size", mongory_matcher_size_new);
-  mongory_config_unlock();
-}
-
-/**
- * @brief Cleans up all resources allocated by the Mongory library.
- * This primarily involves freeing the internal memory pool, which should, in
- * turn, release all memory allocated from it. It also resets global pointers
- * to NULL. This should be called when the library is no longer needed to
- * prevent memory leaks.
- */
-void mongory_cleanup() {
-  mongory_config_lock();
-  if (mongory_internal_pool != NULL) {
-    // Freeing the pool should handle all allocations made from it,
-    // including the regex_adapter, matcher_mapping table (and its contents if
-    // they were allocated from this pool), and value_converter.
-    mongory_internal_pool->free(mongory_internal_pool);
-    mongory_internal_pool = NULL;
-  }
-
-  // Set other global pointers to NULL to indicate they are no longer valid.
-  // The memory they pointed to should have been managed by the internal pool.
-  mongory_matcher_mapping = NULL; // The table itself and its nodes.
   mongory_config_unlock();
 }

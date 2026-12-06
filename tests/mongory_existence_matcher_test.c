@@ -115,7 +115,6 @@ void test_nested_exists_false_missing_parents(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  mongory_init();
   RUN_TEST(test_exists_matcher_true);
   RUN_TEST(test_exists_matcher_false);
   RUN_TEST(test_exists_matcher_invalid_condition);
@@ -123,6 +122,5 @@ int main(void) {
   RUN_TEST(test_present_matcher_false);
   RUN_TEST(test_present_matcher_invalid_condition);
   RUN_TEST(test_nested_exists_false_missing_parents);
-  mongory_cleanup();
   return UNITY_END();
 }

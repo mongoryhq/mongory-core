@@ -2,7 +2,6 @@
 #define MONGORY_FOUNDATIONS_CONFIG_PRIVATE_H
 #include "../matchers/base_matcher.h"
 #include "mongory-core/foundations/config.h"
-#include "mongory-core/foundations/table.h"
 #include "mongory-core/matchers/matcher.h"
 
 typedef struct mongory_regex_adapter {
@@ -31,9 +30,7 @@ typedef struct mongory_matcher_custom_adapter {
   bool (*lookup)(char *key, void *extern_ctx); // Lookup a matcher reference by key.
 } mongory_matcher_custom_adapter;
 
-extern mongory_memory_pool *mongory_internal_pool;
 extern mongory_regex_adapter mongory_internal_regex_adapter;
-extern mongory_table *mongory_matcher_mapping;
 extern mongory_value_converter mongory_internal_value_converter;
 extern mongory_matcher_custom_adapter mongory_custom_matcher_adapter;
 extern bool mongory_matcher_trace_result_colorful;
@@ -43,7 +40,6 @@ extern mongory_global_free_func mongory_global_free;
 typedef mongory_matcher *(*mongory_matcher_build_func)(mongory_memory_pool *pool,
                                                        mongory_value *condition,
                                                        void *extern_ctx); // build function
-void mongory_matcher_register(char *name, mongory_matcher_build_func build_func);
 mongory_matcher_build_func mongory_matcher_build_func_get(char *name);
 
 #endif

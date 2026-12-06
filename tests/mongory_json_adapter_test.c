@@ -123,12 +123,10 @@ void test_match_json_invalid_inputs(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  mongory_init();
   RUN_TEST(test_match_json_basic_and_nested);
   RUN_TEST(test_match_json_arrays_and_operators);
   RUN_TEST(test_match_json_int64_precision_and_table_equality);
   RUN_TEST(test_match_json_with_reusable_ctx_and_large_payload);
   RUN_TEST(test_match_json_invalid_inputs);
-  mongory_cleanup();
   return UNITY_END();
 }

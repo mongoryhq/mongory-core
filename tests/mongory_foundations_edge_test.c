@@ -15,7 +15,6 @@ static mongory_memory_pool *g_pool = NULL;
 static mongory_regex_stringify_func g_saved_regex_stringify = NULL;
 
 void setUp(void) {
-  mongory_init();
   g_saved_regex_stringify = mongory_internal_regex_adapter.stringify_func;
   g_pool = mongory_memory_pool_new();
 }
@@ -27,7 +26,6 @@ void tearDown(void) {
     g_pool->free(g_pool);
     g_pool = NULL;
   }
-  mongory_cleanup();
 }
 
 // ============================================================================
@@ -117,7 +115,6 @@ static mongory_value *test_shallow_convert(mongory_memory_pool *pool, void *exte
 void test_config_regex_stringify_and_shallow_convert(void) {
   mongory_memory_pool *pool = g_pool;
 
-  mongory_matcher_register(NULL, NULL);
   TEST_ASSERT_NULL(mongory_matcher_build_func_get(NULL));
 
   mongory_value *rx_val = mongory_value_wrap_regex(pool, (void *)"^foo");

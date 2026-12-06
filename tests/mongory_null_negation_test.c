@@ -6,7 +6,6 @@
 static mongory_memory_pool *pool;
 
 void setUp(void) {
-  mongory_init();
   mongory_max_depth_set(MONGORY_DEFAULT_MAX_DEPTH);
   mongory_max_nodes_set(MONGORY_DEFAULT_MAX_NODES);
   pool = mongory_memory_pool_new();
@@ -20,7 +19,6 @@ void tearDown(void) {
   }
   mongory_max_depth_set(MONGORY_DEFAULT_MAX_DEPTH);
   mongory_max_nodes_set(MONGORY_DEFAULT_MAX_NODES);
-  mongory_cleanup();
 }
 
 static mongory_matcher *compile(const char *json) {
