@@ -239,14 +239,12 @@ jobs:
           #include <assert.h>
           #include <mongory-core.h>
           int main(void) {
-            mongory_init();
             mongory_memory_pool *pool = mongory_memory_pool_new();
             mongory_value *cond = MG_TABLE_WRAP(pool, 1, "age", MG_TABLE_WRAP(pool, 1, "$gte", mongory_value_wrap_i(pool, 18)));
             mongory_value *rec = MG_TABLE_WRAP(pool, 1, "age", mongory_value_wrap_i(pool, 21));
             mongory_matcher *m = mongory_matcher_new(pool, cond, NULL);
             assert(m != NULL && mongory_matcher_match(m, rec));
             pool->free(pool);
-            mongory_cleanup();
             return 0;
           }
           EOF
