@@ -94,6 +94,7 @@ typedef struct mongory_memory_pool_ctx {
   size_t total_bytes;           /**< Total bytes allocated across arena chunks. */
   mongory_memory_node *head;    /**< Head of the list of memory chunks. */
   mongory_memory_node *current; /**< Current chunk to allocate from. */
+  mongory_memory_node *large;   /**< Head of list for independent large allocations. */
   mongory_memory_node *extra;   /**< Head of list for externally traced memory. */
   mongory_mutex_t build_lock;   /**< Recursive lock for lazy matcher construction. */
 } mongory_memory_pool_ctx;
@@ -146,6 +147,23 @@ static inline mongory_memory_node *mongory_memory_chunk_new(size_t chunk_size) {
  * upcoming allocation.
  * @return true if growth was successful, false otherwise.
  */
+static inline size_t mongory_memory_pool_double_size(size_t size, size_t cap) {
+  if (size >= cap) {
+    return size;
+  }
+  if (size > cap / 2) {
+    return cap;
+  }
+  return size * 2;
+}
+
+static inline bool mongory_memory_pool_can_alloc(const mongory_memory_pool_ctx *ctx, size_t size) {
+  if (ctx->max_total_bytes == 0) {
+    return true;
+  }
+  return size <= ctx->max_total_bytes && ctx->total_bytes <= ctx->max_total_bytes - size;
+}
+
 static inline bool mongory_memory_pool_grow(mongory_memory_pool_ctx *ctx, size_t request_size) {
   // Reuse already-allocated chunks after reset() if one has enough capacity.
   while (ctx->current->next) {
@@ -155,26 +173,16 @@ static inline bool mongory_memory_pool_grow(mongory_memory_pool_ctx *ctx, size_t
     }
   }
 
-  size_t next_chunk_size = ctx->chunk_size;
   size_t cap = ctx->max_chunk_size > 0 ? ctx->max_chunk_size : MONGORY_DEFAULT_MAX_CHUNK_SIZE;
-  if (next_chunk_size < cap) {
-    if (next_chunk_size > cap / 2) {
-      next_chunk_size = cap;
-    } else {
-      next_chunk_size *= 2;
-    }
-  }
+  size_t next_chunk_size = mongory_memory_pool_double_size(ctx->chunk_size, cap);
   size_t alloc_size = next_chunk_size >= request_size ? next_chunk_size : request_size;
 
-  if (ctx->max_total_bytes > 0) {
-    if (alloc_size > ctx->max_total_bytes || ctx->total_bytes > ctx->max_total_bytes - alloc_size) {
-      // Try exact request_size if geometric growth overshot the budget.
-      if (request_size <= ctx->max_total_bytes && ctx->total_bytes <= ctx->max_total_bytes - request_size) {
-        alloc_size = request_size;
-      } else {
-        return false;
-      }
+  if (!mongory_memory_pool_can_alloc(ctx, alloc_size)) {
+    // Try exact request_size if geometric growth overshot the budget.
+    if (!mongory_memory_pool_can_alloc(ctx, request_size)) {
+      return false;
     }
+    alloc_size = request_size;
   }
 
   mongory_memory_node *new_chunk = mongory_memory_chunk_new(alloc_size);
@@ -190,6 +198,32 @@ static inline bool mongory_memory_pool_grow(mongory_memory_pool_ctx *ctx, size_t
   ctx->current = new_chunk;
 
   return true;
+}
+
+/**
+ * @brief Allocates an independent node for a single large request without
+ * advancing `ctx->current` or doubling `ctx->chunk_size`.
+ *
+ * Uses `mongory_memory_chunk_new` so the block is zero-initialized and tracked
+ * against `ctx->max_total_bytes` / `ctx->total_bytes`. Freed on `reset()` and
+ * `destroy()`.
+ */
+static inline void *mongory_memory_pool_alloc_large(mongory_memory_pool_ctx *ctx, size_t size) {
+  if (!mongory_memory_pool_can_alloc(ctx, size)) {
+    return NULL;
+  }
+
+  mongory_memory_node *node = mongory_memory_chunk_new(size);
+  if (!node) {
+    return NULL;
+  }
+
+  node->used = size;
+  node->next = ctx->large;
+  ctx->large = node;
+  ctx->total_bytes += size;
+
+  return node->ptr;
 }
 
 /**
@@ -216,6 +250,15 @@ static inline void *mongory_memory_pool_alloc(mongory_memory_pool *pool, size_t 
 
   size_t balance = pool_ctx->current->size - pool_ctx->current->used;
   if (size > balance) {
+    size_t large_threshold = mongory_memory_pool_double_size(pool_ctx->chunk_size, SIZE_MAX);
+    if (size > large_threshold) {
+      void *large_ptr = mongory_memory_pool_alloc_large(pool_ctx, size);
+      if (!large_ptr) {
+        pool->error = &MONGORY_ALLOC_ERROR;
+        return NULL;
+      }
+      return large_ptr;
+    }
     // Not enough space in current chunk, try to grow.
     if (!mongory_memory_pool_grow(pool_ctx, size)) {
       pool->error = &MONGORY_ALLOC_ERROR;
@@ -231,17 +274,26 @@ static inline void *mongory_memory_pool_alloc(mongory_memory_pool *pool, size_t 
   return ptr;
 }
 
+static inline void mongory_memory_pool_node_list_free(mongory_memory_node *head);
+
 static inline void mongory_memory_pool_reset(mongory_memory_pool *pool) {
   if (!pool || !pool->ctx) {
     return;
   }
   mongory_memory_pool_ctx *pool_ctx = (mongory_memory_pool_ctx *)pool->ctx;
+  if (pool_ctx->large) {
+    mongory_memory_pool_node_list_free(pool_ctx->large);
+    pool_ctx->large = NULL;
+  }
   pool_ctx->current = pool_ctx->head;
+  size_t total = 0;
   mongory_memory_node *node = pool_ctx->head;
   while (node) {
     node->used = 0;
+    total += node->size;
     node = node->next;
   }
+  pool_ctx->total_bytes = total;
 }
 
 /**
@@ -286,6 +338,8 @@ static inline void mongory_memory_pool_destroy(mongory_memory_pool *pool) {
   if (ctx) {
     // Free the main list of memory chunks.
     mongory_memory_pool_node_list_free(ctx->head);
+    // Free the list of independent large allocations.
+    mongory_memory_pool_node_list_free(ctx->large);
     // Free the list of externally traced memory chunks.
     mongory_memory_pool_node_list_free(ctx->extra);
     mongory_mutex_destroy(&ctx->build_lock);
