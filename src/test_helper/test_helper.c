@@ -207,4 +207,62 @@ void teardown_test_environment(void) {
 
 mongory_memory_pool *get_test_pool(void) { return test_pool; }
 
+static void *profile_pool_alloc(mongory_memory_pool *pool, size_t size) {
+  mongory_profile_pool_state *st = (mongory_profile_pool_state *)pool->ctx;
+  st->alloc_count++;
+  st->requested_bytes += size;
+  st->aligned_bytes += (size + 7u) & ~(size_t)7u;
+  if (size > st->max_single_alloc) {
+    st->max_single_alloc = size;
+  }
+  void *ptr = st->inner->alloc(st->inner, size);
+  pool->error = st->inner->error;
+  return ptr;
+}
+
+static void profile_pool_trace(mongory_memory_pool *pool, void *ptr, size_t size) {
+  mongory_profile_pool_state *st = (mongory_profile_pool_state *)pool->ctx;
+  st->trace_count++;
+  st->traced_bytes += size;
+  st->inner->trace(st->inner, ptr, size);
+  pool->error = st->inner->error;
+}
+
+static void profile_pool_reset(mongory_memory_pool *pool) {
+  mongory_profile_pool_state *st = (mongory_profile_pool_state *)pool->ctx;
+  st->reset_count++;
+  st->inner->reset(st->inner);
+  pool->error = st->inner->error;
+}
+
+static void profile_pool_free(mongory_memory_pool *pool) {
+  mongory_profile_pool_state *st = (mongory_profile_pool_state *)pool->ctx;
+  if (st->inner != NULL) {
+    st->inner->free(st->inner);
+    st->inner = NULL;
+  }
+}
+
+void mongory_profile_pool_reset_stats(mongory_profile_pool_state *state) {
+  state->alloc_count = 0;
+  state->requested_bytes = 0;
+  state->aligned_bytes = 0;
+  state->max_single_alloc = 0;
+  state->trace_count = 0;
+  state->traced_bytes = 0;
+  state->reset_count = 0;
+}
+
+void mongory_profile_pool_init(mongory_memory_pool *out, mongory_profile_pool_state *state,
+                               mongory_memory_pool *inner) {
+  state->inner = inner;
+  mongory_profile_pool_reset_stats(state);
+  out->alloc = profile_pool_alloc;
+  out->trace = profile_pool_trace;
+  out->reset = profile_pool_reset;
+  out->free = profile_pool_free;
+  out->ctx = state;
+  out->error = NULL;
+}
+
 #endif // MONGORY_TEST_HELPER_C

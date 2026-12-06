@@ -25,4 +25,20 @@ typedef struct mongory_test_context {
 
 void execute_test_case(char *file_name, mongory_test_context *context);
 
+// Memory profiling wrapper pool
+typedef struct mongory_profile_pool_state {
+  mongory_memory_pool *inner;
+  size_t alloc_count;
+  size_t requested_bytes;
+  size_t aligned_bytes;
+  size_t max_single_alloc;
+  size_t trace_count;
+  size_t traced_bytes;
+  size_t reset_count;
+} mongory_profile_pool_state;
+
+void mongory_profile_pool_init(mongory_memory_pool *out, mongory_profile_pool_state *state,
+                               mongory_memory_pool *inner);
+void mongory_profile_pool_reset_stats(mongory_profile_pool_state *state);
+
 #endif // MONGORY_TEST_HELPER_H
