@@ -139,12 +139,7 @@ void *mongory_matcher_alloc_init(mongory_memory_pool *pool, size_t size, mongory
   matcher->traverse = traverse_fn ? traverse_fn : mongory_matcher_leaf_traverse;
   matcher->extern_ctx = extern_ctx;
   matcher->priority = priority;
-  if (name != NULL) {
-    matcher->name = mongory_string_cpy(pool, (char *)name);
-    if (matcher->name == NULL) {
-      return NULL;
-    }
-  }
+  matcher->name = (char *)name;
   return raw;
 }
 

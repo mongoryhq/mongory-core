@@ -54,10 +54,7 @@ static mongory_matcher *mongory_matcher_composite_finalize(mongory_memory_pool *
   }
   composite->base.match = match_fn;
   composite->base.original_match = match_fn;
-  composite->base.name = mongory_string_cpy(pool, (char *)name);
-  if (composite->base.name == NULL) {
-    return NULL;
-  }
+  composite->base.name = (char *)name;
   composite->base.priority = base_priority + priority_scale * mongory_matcher_calculate_priority(sub_matchers);
   return (mongory_matcher *)composite;
 }
@@ -162,10 +159,7 @@ mongory_matcher *mongory_matcher_negation_new(mongory_memory_pool *pool, mongory
       document_only ? mongory_matcher_document_negation_match : mongory_matcher_negation_match;
   composite->base.match = match_fn;
   composite->base.original_match = match_fn;
-  composite->base.name = mongory_string_cpy(pool, "Not");
-  if (composite->base.name == NULL) {
-    return NULL;
-  }
+  composite->base.name = "Not";
   composite->base.priority += inner->priority;
   return (mongory_matcher *)composite;
 }
@@ -281,6 +275,24 @@ static inline mongory_matcher *mongory_matcher_build_sub_matcher(char *key, mong
  * @param condition A `mongory_value` of type `MONGORY_TYPE_TABLE`.
  * @return A `mongory_matcher` representing the combined logic of the table, or NULL on failure.
  */
+typedef struct mongory_matcher_single_sub_matcher_context {
+  mongory_memory_pool *pool;
+  mongory_matcher *matcher;
+  void *extern_ctx;
+  mongory_table *table;
+} mongory_matcher_single_sub_matcher_context;
+
+static inline bool mongory_matcher_table_build_single_sub_matcher(char *key, mongory_value *value, void *acc) {
+  mongory_matcher_single_sub_matcher_context *ctx = (mongory_matcher_single_sub_matcher_context *)acc;
+  if (strcmp(key, "$options") == 0) {
+    mongory_matcher_build_error_set(ctx->pool, "$options requires a sibling $regex.");
+    return false;
+  }
+  mongory_matcher_table_build_sub_matcher_context build_ctx = {ctx->pool, NULL, ctx->extern_ctx, ctx->table};
+  ctx->matcher = mongory_matcher_build_sub_matcher(key, value, &build_ctx);
+  return ctx->matcher != NULL;
+}
+
 mongory_matcher *mongory_matcher_condition_new(mongory_memory_pool *pool, mongory_value *table_condition, void *extern_ctx) {
   if (!MONGORY_VALIDATE_TABLE(pool, table_condition)) {
     return NULL;
@@ -295,6 +307,13 @@ mongory_matcher *mongory_matcher_condition_new(mongory_memory_pool *pool, mongor
     mongory_matcher *res = mongory_matcher_always_true_new(pool, table_condition, extern_ctx);
     mongory_compile_ctx_leave_depth();
     return res;
+  }
+  if (table->count == 1) {
+    // Fast path: avoid allocating a temporary sub_matchers array for single-entry tables.
+    mongory_matcher_single_sub_matcher_context single_ctx = {pool, NULL, extern_ctx, table};
+    bool ok = table->each(table, &single_ctx, mongory_matcher_table_build_single_sub_matcher);
+    mongory_compile_ctx_leave_depth();
+    return ok ? single_ctx.matcher : NULL;
   }
 
   mongory_array *sub_matchers = mongory_array_new(pool);
