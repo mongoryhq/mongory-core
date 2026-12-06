@@ -22,20 +22,20 @@ bool mongory_matcher_composite_traverse(mongory_matcher *matcher, mongory_matche
   if (!mongory_matcher_leaf_traverse(matcher, ctx))
     return false;
   mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
-  mongory_array *children = mongory_atomic_load_ptr_acquire(&composite->children);
-  if (!children) {
+  mongory_matcher **children = mongory_atomic_load_ptr_acquire(&composite->children);
+  size_t total = composite->child_count;
+  if (!children || total == 0) {
     ctx->acc = prev_acc;
     return true;
   }
-  int total = (int)children->count;
   mongory_matcher_traverse_context child_ctx = {
       .level = ctx->level + 1,
       .acc = ctx->acc,
       .callback = ctx->callback,
   };
 
-  for (int i = 0; i < total; i++) {
-    mongory_matcher *child = (mongory_matcher *)children->get(children, i);
+  for (size_t i = 0; i < total; i++) {
+    mongory_matcher *child = children[i];
     if (!child || !child->traverse || !child->traverse(child, &child_ctx))
       return false;
   }

@@ -336,8 +336,8 @@ void test_lazy_implicit_array_matcher_updates_ancestor_priorities(void) {
   mongory_field_matcher *tags_m = NULL;
   mongory_field_matcher *reviews_m = NULL;
   mongory_field_matcher *scores_m = NULL;
-  for (size_t i = 0; i < comp->children->count; i++) {
-    mongory_field_matcher *fm = (mongory_field_matcher *)comp->children->get(comp->children, i);
+  for (size_t i = 0; i < comp->child_count; i++) {
+    mongory_field_matcher *fm = (mongory_field_matcher *)comp->children[i];
     if (strcmp(fm->field, "tags") == 0) tags_m = fm;
     else if (strcmp(fm->field, "reviews") == 0) reviews_m = fm;
     else if (strcmp(fm->field, "scores") == 0) scores_m = fm;
@@ -396,10 +396,10 @@ void test_lazy_implicit_array_matcher_resorts_composite_children(void) {
 
   // Initial strictly distinct priorities: tags (2.0) < age (3.0) < items (5.0).
   mongory_composite_matcher *comp = (mongory_composite_matcher *)root;
-  TEST_ASSERT_EQUAL_INT(3, (int)comp->children->count);
-  TEST_ASSERT_EQUAL_STRING("tags", ((mongory_field_matcher *)comp->children->get(comp->children, 0))->field);
-  TEST_ASSERT_EQUAL_STRING("age", ((mongory_field_matcher *)comp->children->get(comp->children, 1))->field);
-  TEST_ASSERT_EQUAL_STRING("items", ((mongory_field_matcher *)comp->children->get(comp->children, 2))->field);
+  TEST_ASSERT_EQUAL_INT(3, (int)comp->child_count);
+  TEST_ASSERT_EQUAL_STRING("tags", ((mongory_field_matcher *)comp->children[0])->field);
+  TEST_ASSERT_EQUAL_STRING("age", ((mongory_field_matcher *)comp->children[1])->field);
+  TEST_ASSERT_EQUAL_STRING("items", ((mongory_field_matcher *)comp->children[2])->field);
 
   mongory_value *record = MG_TABLE_WRAP(pool, 3,
     "tags", MG_ARRAY_WRAP(pool, 2, mongory_value_wrap_s(pool, "go"), mongory_value_wrap_s(pool, "ts")),
@@ -409,9 +409,9 @@ void test_lazy_implicit_array_matcher_resorts_composite_children(void) {
   TEST_ASSERT_TRUE(mongory_matcher_match(root, record));
 
   // After matching an array on tags, tags priority rises (2.0 -> 11.0) above age (3.0) and items (5.0).
-  TEST_ASSERT_EQUAL_STRING("age", ((mongory_field_matcher *)comp->children->get(comp->children, 0))->field);
-  TEST_ASSERT_EQUAL_STRING("items", ((mongory_field_matcher *)comp->children->get(comp->children, 1))->field);
-  TEST_ASSERT_EQUAL_STRING("tags", ((mongory_field_matcher *)comp->children->get(comp->children, 2))->field);
+  TEST_ASSERT_EQUAL_STRING("age", ((mongory_field_matcher *)comp->children[0])->field);
+  TEST_ASSERT_EQUAL_STRING("items", ((mongory_field_matcher *)comp->children[1])->field);
+  TEST_ASSERT_EQUAL_STRING("tags", ((mongory_field_matcher *)comp->children[2])->field);
 }
 
 void test_explain_tree_and_trace_tree_return_structured_values(void) {

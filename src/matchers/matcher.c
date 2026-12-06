@@ -375,10 +375,10 @@ static mongory_value *mongory_matcher_build_explain_node(
 
   if (matcher->traverse == mongory_matcher_composite_traverse) {
     mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
-    mongory_array *src_children = mongory_atomic_load_ptr_acquire(&composite->children);
-    size_t total = src_children ? src_children->count : 0;
+    mongory_matcher **src_children = mongory_atomic_load_ptr_acquire(&composite->children);
+    size_t total = src_children ? composite->child_count : 0;
     for (size_t i = 0; i < total; i++) {
-      mongory_matcher *child = (mongory_matcher *)src_children->get(src_children, i);
+      mongory_matcher *child = src_children[i];
       mongory_value *child_node = mongory_matcher_build_explain_node(child, pool, as_skip);
       if (!child_node || pool->error != NULL) {
         return NULL;
@@ -593,10 +593,10 @@ static mongory_array *mongory_matcher_build_trace_nodes(
       mongory_matcher *m = entry->matcher;
       if (m->traverse == mongory_matcher_composite_traverse) {
         mongory_composite_matcher *comp = (mongory_composite_matcher *)m;
-        mongory_array *src_children = mongory_atomic_load_ptr_acquire(&comp->children);
-        int child_total = src_children ? (int)src_children->count : 0;
-        for (int j = 0; j < child_total; j++) {
-          mongory_matcher *child = (mongory_matcher *)src_children->get(src_children, j);
+        mongory_matcher **src_children = mongory_atomic_load_ptr_acquire(&comp->children);
+        size_t child_total = src_children ? comp->child_count : 0;
+        for (size_t j = 0; j < child_total; j++) {
+          mongory_matcher *child = src_children[j];
           if (!mongory_matcher_ptr_in_array(executed_children, child)) {
             mongory_value *skip_node = mongory_matcher_build_explain_node(child, pool, true);
             if (!skip_node || pool->error != NULL) {

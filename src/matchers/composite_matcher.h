@@ -26,8 +26,9 @@
  * elements).
  */
 typedef struct mongory_composite_matcher {
-  mongory_matcher base;   /**< Base matcher structure. */
-  mongory_array *children; /**< Children matchers. */
+  mongory_matcher base;       /**< Base matcher structure. */
+  mongory_matcher **children; /**< Children matchers. */
+  size_t child_count;         /**< Number of child matchers (immutable after construction). */
 } mongory_composite_matcher;
 
 /** @name Composite Matcher Constructors
@@ -136,8 +137,14 @@ bool mongory_matcher_or_match(mongory_matcher *matcher, mongory_value *value);
  * @brief Combines already-built sub-matchers with AND logic ("And" node).
  * @return The And matcher, or NULL on failure.
  */
-mongory_matcher *mongory_matcher_and_of_new(mongory_memory_pool *pool, mongory_array *sub_matchers, mongory_value *condition,
-                                            void *extern_ctx);
+mongory_matcher *mongory_matcher_and_of_new(mongory_memory_pool *pool, mongory_matcher **sub_matchers,
+                                            size_t child_count, mongory_value *condition, void *extern_ctx);
+
+/**
+ * @brief Allocates a flat `mongory_matcher *` array from `pool` and sets
+ * `pool->error = &MONGORY_ALLOC_ERROR` on OOM.
+ */
+mongory_matcher **mongory_matcher_alloc_children(mongory_memory_pool *pool, size_t count);
 
 /**
  * @brief Creates a "Not" node that negates an already-built matcher.

@@ -356,29 +356,36 @@ static mongory_matcher *mongory_matcher_field_lift_negations(mongory_memory_pool
   bool document_only = !mongory_compile_ctx_in_field();
   mongory_value *pos = NULL;
   mongory_array *negs = mongory_array_new(pool);
-  mongory_array *children = mongory_array_new(pool);
-  if (negs == NULL || children == NULL || !mongory_condition_split_negations(pool, condition, &pos, negs)) {
+  if (negs == NULL || !mongory_condition_split_negations(pool, condition, &pos, negs)) {
     return NULL;
   }
+  size_t child_count = (pos != NULL ? 1 : 0) + negs->count;
+  mongory_matcher **children = mongory_matcher_alloc_children(pool, child_count);
+  if (children == NULL) {
+    return NULL;
+  }
+  size_t idx = 0;
   if (pos != NULL) {
     mongory_matcher *positive = mongory_matcher_path_field_new(pool, field_name, pos, extern_ctx);
-    if (positive == NULL || !children->push(children, (mongory_value *)positive)) {
+    if (positive == NULL) {
       return NULL;
     }
+    children[idx++] = positive;
   }
   for (size_t i = 0; i < negs->count; i++) {
     mongory_value *neg = negs->get(negs, i);
     mongory_matcher *inner = mongory_matcher_path_field_new(pool, field_name, neg, extern_ctx);
     mongory_matcher *not_matcher =
         inner ? mongory_matcher_negation_new(pool, inner, neg, document_only, extern_ctx) : NULL;
-    if (not_matcher == NULL || !children->push(children, (mongory_value *)not_matcher)) {
+    if (not_matcher == NULL) {
       return NULL;
     }
+    children[idx++] = not_matcher;
   }
-  if (children->count == 1) {
-    return (mongory_matcher *)children->get(children, 0);
+  if (idx == 1) {
+    return children[0];
   }
-  return mongory_matcher_and_of_new(pool, children, condition, extern_ctx);
+  return mongory_matcher_and_of_new(pool, children, idx, condition, extern_ctx);
 }
 
 mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *field_name, mongory_value *condition_for_field,

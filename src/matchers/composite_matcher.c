@@ -21,33 +21,43 @@
 #include <stdio.h>        // For sprintf
 #include <string.h>       // For strcmp
 
-static mongory_array *mongory_matcher_sort_matchers(mongory_array *sub_matchers);
+mongory_matcher **mongory_matcher_alloc_children(mongory_memory_pool *pool, size_t count) {
+  mongory_matcher **children = MG_ALLOC(pool, count * sizeof(mongory_matcher *));
+  if (children == NULL && pool->error == NULL) {
+    pool->error = &MONGORY_ALLOC_ERROR;
+  }
+  return children;
+}
 
-static double mongory_matcher_calculate_priority(mongory_array *sub_matchers) {
+static void mongory_matcher_sort_matchers_in_place(mongory_matcher **items, size_t count);
+
+static double mongory_matcher_calculate_priority(mongory_matcher **sub_matchers, size_t count) {
   if (!sub_matchers) {
     return 0.0;
   }
   double priority = 0.0;
-  for (size_t i = 0; i < sub_matchers->count; i++) {
-    priority += ((mongory_matcher *)sub_matchers->get(sub_matchers, i))->priority;
+  for (size_t i = 0; i < count; i++) {
+    priority += sub_matchers[i]->priority;
   }
   return priority;
 }
 
-static mongory_matcher *mongory_matcher_composite_finalize(mongory_memory_pool *pool, mongory_array *sub_matchers,
-                                                           mongory_value *condition, void *extern_ctx, const char *name,
+static mongory_matcher *mongory_matcher_composite_finalize(mongory_memory_pool *pool, mongory_matcher **sub_matchers,
+                                                           size_t child_count, mongory_value *condition,
+                                                           void *extern_ctx, const char *name,
                                                            mongory_matcher_match_func match_fn, double base_priority,
                                                            double priority_scale) {
   mongory_composite_matcher *composite = mongory_matcher_composite_new(pool, condition, extern_ctx);
   if (composite == NULL) {
     return NULL;
   }
-  composite->children = mongory_matcher_sort_matchers(sub_matchers);
-  if (composite->children == NULL) {
-    return NULL;
+  if (sub_matchers != NULL && child_count > 1) {
+    mongory_matcher_sort_matchers_in_place(sub_matchers, child_count);
   }
-  for (size_t i = 0; i < composite->children->count; i++) {
-    mongory_matcher *child = (mongory_matcher *)composite->children->get(composite->children, i);
+  composite->children = sub_matchers;
+  composite->child_count = child_count;
+  for (size_t i = 0; i < child_count; i++) {
+    mongory_matcher *child = sub_matchers[i];
     if (child != NULL) {
       child->parent = (mongory_matcher *)composite;
     }
@@ -55,7 +65,8 @@ static mongory_matcher *mongory_matcher_composite_finalize(mongory_memory_pool *
   composite->base.match = match_fn;
   composite->base.original_match = match_fn;
   composite->base.name = (char *)name;
-  composite->base.priority = base_priority + priority_scale * mongory_matcher_calculate_priority(sub_matchers);
+  composite->base.priority =
+      base_priority + priority_scale * mongory_matcher_calculate_priority(sub_matchers, child_count);
   return (mongory_matcher *)composite;
 }
 
@@ -76,12 +87,13 @@ static inline bool mongory_matcher_and_match(mongory_matcher *matcher, mongory_v
     return false;
   }
   mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
-  mongory_array *children = mongory_atomic_load_ptr_acquire(&composite->children);
-  if (!children) {
+  mongory_matcher **children = mongory_atomic_load_ptr_acquire(&composite->children);
+  size_t count = composite->child_count;
+  if (!children && count > 0) {
     return false;
   }
-  for (size_t i = 0; i < children->count; i++) {
-    mongory_matcher *child = (mongory_matcher *)children->get(children, i);
+  for (size_t i = 0; i < count; i++) {
+    mongory_matcher *child = children[i];
     if (!child || !child->match || !child->match(child, value)) {
       return false;
     }
@@ -94,12 +106,13 @@ static inline bool mongory_matcher_disjunction_match(mongory_matcher *matcher, m
     return false;
   }
   mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
-  mongory_array *children = mongory_atomic_load_ptr_acquire(&composite->children);
-  if (!children) {
+  mongory_matcher **children = mongory_atomic_load_ptr_acquire(&composite->children);
+  size_t count = composite->child_count;
+  if (!children && count > 0) {
     return false;
   }
-  for (size_t i = 0; i < children->count; i++) {
-    mongory_matcher *child = (mongory_matcher *)children->get(children, i);
+  for (size_t i = 0; i < count; i++) {
+    mongory_matcher *child = children[i];
     if (child && child->match && child->match(child, value)) {
       return !invert;
     }
@@ -115,10 +128,10 @@ static inline bool mongory_matcher_nor_match(mongory_matcher *matcher, mongory_v
   return mongory_matcher_disjunction_match(matcher, value, true);
 }
 
-mongory_matcher *mongory_matcher_and_of_new(mongory_memory_pool *pool, mongory_array *sub_matchers, mongory_value *condition,
-                                            void *extern_ctx) {
-  return mongory_matcher_composite_finalize(pool, sub_matchers, condition, extern_ctx, "And", mongory_matcher_and_match,
-                                            2.0, 1.0);
+mongory_matcher *mongory_matcher_and_of_new(mongory_memory_pool *pool, mongory_matcher **sub_matchers,
+                                            size_t child_count, mongory_value *condition, void *extern_ctx) {
+  return mongory_matcher_composite_finalize(pool, sub_matchers, child_count, condition, extern_ctx, "And",
+                                            mongory_matcher_and_match, 2.0, 1.0);
 }
 
 // A record that cannot hold fields: a field path never resolves on it.
@@ -131,8 +144,8 @@ static inline bool mongory_matcher_negation_match(mongory_matcher *matcher, mong
     return false;
   }
   mongory_composite_matcher *composite = (mongory_composite_matcher *)matcher;
-  mongory_array *children = mongory_atomic_load_ptr_acquire(&composite->children);
-  mongory_matcher *inner = children ? (mongory_matcher *)children->get(children, 0) : NULL;
+  mongory_matcher **children = mongory_atomic_load_ptr_acquire(&composite->children);
+  mongory_matcher *inner = (children && composite->child_count > 0) ? children[0] : NULL;
   return inner != NULL && !inner->match(inner, value);
 }
 
@@ -149,11 +162,13 @@ mongory_matcher *mongory_matcher_negation_new(mongory_memory_pool *pool, mongory
   if (composite == NULL) {
     return NULL;
   }
-  mongory_array *children = mongory_array_new(pool);
-  if (children == NULL || !children->push(children, (mongory_value *)inner)) {
+  mongory_matcher **children = mongory_matcher_alloc_children(pool, 1);
+  if (children == NULL) {
     return NULL;
   }
+  children[0] = inner;
   composite->children = children;
+  composite->child_count = 1;
   inner->parent = (mongory_matcher *)composite;
   mongory_matcher_match_func match_fn =
       document_only ? mongory_matcher_document_negation_match : mongory_matcher_negation_match;
@@ -168,10 +183,11 @@ mongory_matcher *mongory_matcher_negation_new(mongory_memory_pool *pool, mongory
  * @brief Context structure for building sub-matchers from a table.
  */
 typedef struct mongory_matcher_table_build_sub_matcher_context {
-  mongory_memory_pool *pool; /**< Main pool for allocating created matchers. */
-  mongory_array *matchers;   /**< Array to store the created sub-matchers. */
-  void *extern_ctx;          /**< External context for the matcher. */
-  mongory_table *table;      /**< Table being iterated, for sibling lookups ($regex/$options). */
+  mongory_memory_pool *pool;  /**< Main pool for allocating created matchers. */
+  mongory_matcher **matchers; /**< Flat array to store the created sub-matchers. */
+  size_t count;               /**< Number of sub-matchers written so far. */
+  void *extern_ctx;           /**< External context for the matcher. */
+  mongory_table *table;       /**< Table being iterated, for sibling lookups ($regex/$options). */
 } mongory_matcher_table_build_sub_matcher_context;
 
 static inline mongory_matcher *mongory_matcher_build_sub_matcher(char *key, mongory_value *value, mongory_matcher_table_build_sub_matcher_context *ctx);
@@ -195,7 +211,6 @@ static inline void mongory_matcher_build_error_set(mongory_memory_pool *pool, co
  */
 static inline bool mongory_matcher_table_build_sub_matcher(char *key, mongory_value *value, void *acc) {
   mongory_matcher_table_build_sub_matcher_context *ctx = (mongory_matcher_table_build_sub_matcher_context *)acc;
-  mongory_array *matchers_array = ctx->matchers;
   if (strcmp(key, "$options") == 0) {
     // Consumed by the sibling $regex; only its presence is checked here.
     if (ctx->table == NULL || ctx->table->get(ctx->table, "$regex") == NULL) {
@@ -211,9 +226,7 @@ static inline bool mongory_matcher_table_build_sub_matcher(char *key, mongory_va
     return false;
   }
 
-  if (!matchers_array->push(matchers_array, (mongory_value *)sub_matcher)) {
-    return false;
-  }
+  ctx->matchers[ctx->count++] = sub_matcher;
   return true;
 }
 
@@ -288,7 +301,7 @@ static inline bool mongory_matcher_table_build_single_sub_matcher(char *key, mon
     mongory_matcher_build_error_set(ctx->pool, "$options requires a sibling $regex.");
     return false;
   }
-  mongory_matcher_table_build_sub_matcher_context build_ctx = {ctx->pool, NULL, ctx->extern_ctx, ctx->table};
+  mongory_matcher_table_build_sub_matcher_context build_ctx = {ctx->pool, NULL, 0, ctx->extern_ctx, ctx->table};
   ctx->matcher = mongory_matcher_build_sub_matcher(key, value, &build_ctx);
   return ctx->matcher != NULL;
 }
@@ -316,13 +329,13 @@ mongory_matcher *mongory_matcher_condition_new(mongory_memory_pool *pool, mongor
     return ok ? single_ctx.matcher : NULL;
   }
 
-  mongory_array *sub_matchers = mongory_array_new(pool);
+  mongory_matcher **sub_matchers = mongory_matcher_alloc_children(pool, table->count);
   if (sub_matchers == NULL) {
     mongory_compile_ctx_leave_depth();
-    return NULL; // Failed to create array for sub-matchers.
+    return NULL; // Failed to allocate array for sub-matchers.
   }
 
-  mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, table};
+  mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, 0, extern_ctx, table};
   // Iterate over the condition table, building sub-matchers.
   if (!table->each(table, &build_ctx, mongory_matcher_table_build_sub_matcher)) {
     // Building one of the sub-matchers failed.
@@ -330,14 +343,14 @@ mongory_matcher *mongory_matcher_condition_new(mongory_memory_pool *pool, mongor
     return NULL;
   }
 
-  if (sub_matchers->count == 1) {
-    mongory_matcher *res = (mongory_matcher *)sub_matchers->get(sub_matchers, 0);
+  if (build_ctx.count == 1) {
+    mongory_matcher *res = sub_matchers[0];
     mongory_compile_ctx_leave_depth();
     return res;
   }
 
   // Combine sub-matchers using AND logic.
-  mongory_matcher *res = mongory_matcher_and_of_new(pool, sub_matchers, table_condition, extern_ctx);
+  mongory_matcher *res = mongory_matcher_and_of_new(pool, sub_matchers, build_ctx.count, table_condition, extern_ctx);
   mongory_compile_ctx_leave_depth();
   return res;
 }
@@ -387,24 +400,38 @@ mongory_matcher *mongory_matcher_and_new(mongory_memory_pool *pool, mongory_valu
     goto done;
   }
 
-  mongory_array *sub_matchers = mongory_array_new(pool);
+  size_t total_count = 0;
+  for (size_t i = 0; i < array_of_tables->count; i++) {
+    mongory_value *elem = array_of_tables->get(array_of_tables, i);
+    if (!MONGORY_VALIDATE_TABLE(pool, elem)) {
+      goto done;
+    }
+    total_count += elem->data.t->count;
+  }
+
+  if (total_count == 0) {
+    res = mongory_matcher_always_true_new(pool, and_condition, extern_ctx);
+    goto done;
+  }
+
+  mongory_matcher **sub_matchers = mongory_matcher_alloc_children(pool, total_count);
   if (sub_matchers == NULL) {
     goto done;
   }
 
-  mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, NULL};
+  mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, 0, extern_ctx, NULL};
   for (size_t i = 0; i < array_of_tables->count; i++) {
     if (!mongory_matcher_build_and_sub_matcher(array_of_tables->get(array_of_tables, i), &build_ctx)) {
       goto done;
     }
   }
 
-  if (sub_matchers->count == 0) {
+  if (build_ctx.count == 0) {
     res = mongory_matcher_always_true_new(pool, and_condition, extern_ctx);
-  } else if (sub_matchers->count == 1) {
-    res = (mongory_matcher *)sub_matchers->get(sub_matchers, 0);
+  } else if (build_ctx.count == 1) {
+    res = sub_matchers[0];
   } else {
-    res = mongory_matcher_and_of_new(pool, sub_matchers, and_condition, extern_ctx);
+    res = mongory_matcher_and_of_new(pool, sub_matchers, build_ctx.count, and_condition, extern_ctx);
   }
 
 done:
@@ -428,23 +455,26 @@ static mongory_matcher *mongory_matcher_branch_list_new(mongory_memory_pool *poo
     goto done;
   }
 
-  mongory_array *sub_matchers = mongory_array_new(pool);
+  size_t count = array_of_tables->count;
+  mongory_matcher **sub_matchers = mongory_matcher_alloc_children(pool, count);
   if (sub_matchers == NULL) {
     goto done;
   }
 
-  for (size_t i = 0; i < array_of_tables->count; i++) {
+  for (size_t i = 0; i < count; i++) {
     mongory_matcher *branch =
         mongory_matcher_condition_new(pool, array_of_tables->get(array_of_tables, i), extern_ctx);
-    if (branch == NULL || !sub_matchers->push(sub_matchers, (mongory_value *)branch)) {
+    if (branch == NULL) {
       goto done;
     }
+    sub_matchers[i] = branch;
   }
 
-  if (unwrap_single && sub_matchers->count == 1) {
-    res = (mongory_matcher *)sub_matchers->get(sub_matchers, 0);
+  if (unwrap_single && count == 1) {
+    res = sub_matchers[0];
   } else {
-    res = mongory_matcher_composite_finalize(pool, sub_matchers, condition, extern_ctx, name, match_fn, 2.0, 1.0);
+    res = mongory_matcher_composite_finalize(pool, sub_matchers, count, condition, extern_ctx, name, match_fn, 2.0,
+                                             1.0);
   }
 
 done:
@@ -493,12 +523,16 @@ static mongory_matcher *mongory_matcher_array_elem_new(mongory_memory_pool *pool
   }
 
   mongory_matcher *res = NULL;
-  mongory_array *sub_matchers = mongory_array_new(pool);
-  if (sub_matchers == NULL) {
-    goto done;
+  mongory_table *table = condition->data.t;
+  mongory_matcher **sub_matchers = NULL;
+  if (table->count > 0) {
+    sub_matchers = mongory_matcher_alloc_children(pool, table->count);
+    if (sub_matchers == NULL) {
+      goto done;
+    }
   }
 
-  mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, extern_ctx, NULL};
+  mongory_matcher_table_build_sub_matcher_context build_ctx = {pool, sub_matchers, 0, extern_ctx, NULL};
   size_t saved_field_depth = mongory_compile_ctx_reset_field();
   bool built = mongory_matcher_build_and_sub_matcher(condition, &build_ctx);
   mongory_compile_ctx_restore_field(saved_field_depth);
@@ -506,7 +540,8 @@ static mongory_matcher *mongory_matcher_array_elem_new(mongory_memory_pool *pool
     goto done;
   }
 
-  res = mongory_matcher_composite_finalize(pool, sub_matchers, condition, extern_ctx, name, match_fn, 8.0, 2.0);
+  res = mongory_matcher_composite_finalize(pool, sub_matchers, build_ctx.count, condition, extern_ctx, name, match_fn,
+                                           8.0, 2.0);
 
 done:
   mongory_compile_ctx_leave_depth();
@@ -526,50 +561,40 @@ mongory_matcher *mongory_matcher_every_new(mongory_memory_pool *pool, mongory_va
 // ============================================================================
 // Helper Functions
 // ============================================================================
-static mongory_array *mongory_matcher_sort_matchers(mongory_array *sub_matchers) {
-  if (!sub_matchers || !sub_matchers->pool) {
-    return NULL;
-  }
-  if (sub_matchers->count <= 1) {
-    return sub_matchers;
-  }
-  mongory_array *sorted = mongory_array_new(sub_matchers->pool);
-  if (sorted == NULL) {
-    return NULL;
-  }
-  for (size_t i = 0; i < sub_matchers->count; i++) {
-    mongory_value *item = sub_matchers->get(sub_matchers, i);
-    if (!sorted->push(sorted, item)) {
-      return NULL;
-    }
-    size_t key_prio = (size_t)(((mongory_matcher *)item)->priority * 10000);
+static void mongory_matcher_sort_matchers_in_place(mongory_matcher **items, size_t count) {
+  for (size_t i = 1; i < count; i++) {
+    mongory_matcher *item = items[i];
+    size_t key_prio = (size_t)(item->priority * 10000);
     size_t j = i;
     while (j > 0) {
-      mongory_value *prev = sorted->get(sorted, j - 1);
-      size_t prev_prio = (size_t)(((mongory_matcher *)prev)->priority * 10000);
+      mongory_matcher *prev = items[j - 1];
+      size_t prev_prio = (size_t)(prev->priority * 10000);
       if (prev_prio <= key_prio) {
         break;
       }
-      sorted->set(sorted, j, prev);
+      items[j] = prev;
       j--;
     }
     if (j != i) {
-      sorted->set(sorted, j, item);
+      items[j] = item;
     }
   }
-  return sorted;
 }
 
 void mongory_matcher_resort_composite(mongory_composite_matcher *composite) {
-  if (!composite) {
+  if (!composite || composite->child_count <= 1) {
     return;
   }
-  mongory_array *cur = mongory_atomic_load_ptr_acquire(&composite->children);
-  if (!cur || cur->count <= 1) {
+  mongory_matcher **cur = mongory_atomic_load_ptr_acquire(&composite->children);
+  if (!cur) {
     return;
   }
-  mongory_array *sorted = mongory_matcher_sort_matchers(cur);
-  if (sorted != NULL) {
-    mongory_atomic_store_ptr_release(&composite->children, sorted);
+  size_t count = composite->child_count;
+  mongory_matcher **sorted = mongory_matcher_alloc_children(composite->base.pool, count);
+  if (sorted == NULL) {
+    return;
   }
+  memcpy(sorted, cur, count * sizeof(mongory_matcher *));
+  mongory_matcher_sort_matchers_in_place(sorted, count);
+  mongory_atomic_store_ptr_release(&composite->children, sorted);
 }
