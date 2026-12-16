@@ -285,7 +285,7 @@ static bool mongory_condition_has_negation(mongory_value *condition, size_t dept
   if (condition == NULL || condition->type != MONGORY_TYPE_TABLE || condition->data.t == NULL) {
     return false;
   }
-  size_t max_depth = mongory_max_depth_get();
+  size_t max_depth = mongory_compile_ctx_max_depth();
   if (max_depth > 0 && depth > max_depth) {
     return false; // Too deep to compile anyway; the builder reports the depth error.
   }

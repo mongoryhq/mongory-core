@@ -35,7 +35,7 @@ typedef struct mongory_memory_pool mongory_memory_pool;
 struct mongory_memory_pool {
   /**
    * @brief Allocates a block of memory from the pool.
-   * @param ctx A pointer to the pool's internal context.
+   * @param pool Pointer to the memory pool.
    * @param size The number of bytes to allocate.
    * @return void* A pointer to the allocated memory block, or NULL on failure.
    * Memory allocated this way is typically aligned.
@@ -51,15 +51,15 @@ struct mongory_memory_pool {
    * pool. When the pool is freed, traced memory blocks might also be freed
    * depending on the pool's implementation.
    *
-   * @param ctx A pointer to the pool's internal context.
+   * @param pool Pointer to the memory pool.
    * @param ptr A pointer to the memory block to trace.
    * @param size The size of the memory block.
    */
   void (*trace)(mongory_memory_pool *pool, void *ptr, size_t size);
 
   /**
-   * @brief Resets the memory pool to its initial state.
-   * @param ctx A pointer to the pool's internal context.
+   * @brief Resets the memory pool to its initial state and clears `pool->error`.
+   * @param pool Pointer to the memory pool.
    */
   void (*reset)(mongory_memory_pool *pool);
 

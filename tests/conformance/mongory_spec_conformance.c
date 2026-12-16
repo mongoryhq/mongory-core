@@ -149,7 +149,7 @@ static bool run_record(mongory_value *record, void *acc) {
   if (!trace || trace->type != MONGORY_TYPE_TABLE || !trace->data.t || data->pool->error != NULL) {
     report_failure(ctx->file, ctx->description, "trace_tree failed on conformance record");
   } else {
-    mongory_value *res = trace->data.t->get(trace->data.t, "result");
+    mongory_value *res = trace->data.t->get(trace->data.t, "status");
     bool trace_actual = (res && res->type == MONGORY_TYPE_STRING && res->data.s && strcmp(res->data.s, "pass") == 0);
     if (trace_actual != actual) {
       report_failure(ctx->file, ctx->description, "trace_tree disagreed with match()");

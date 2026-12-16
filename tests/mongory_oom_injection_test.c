@@ -311,7 +311,7 @@ void test_oom_trace_tree_and_value_stringify(void) {
   mongory_matcher *tr_m = mongory_matcher_new(base, tr_cond, NULL);
   TEST_ASSERT_NOT_NULL(tr_m);
   bool tr_ok = false;
-  for (size_t limit = 0; limit < 200; limit++) {
+  for (size_t limit = 0; limit < 400; limit++) {
     mongory_memory_pool *inner = mongory_memory_pool_new();
     mongory_memory_pool oom;
     oom_pool_state st;

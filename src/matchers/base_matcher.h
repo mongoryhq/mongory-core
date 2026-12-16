@@ -111,6 +111,8 @@ typedef struct mongory_compile_ctx {
 } mongory_compile_ctx;
 
 mongory_compile_ctx mongory_compile_ctx_begin(void);
+mongory_compile_ctx mongory_compile_ctx_begin_with_limits(size_t max_depth, size_t max_nodes);
+size_t mongory_compile_ctx_max_depth(void);
 void mongory_compile_ctx_end(mongory_compile_ctx saved);
 bool mongory_compile_ctx_enter_depth(mongory_memory_pool *pool);
 void mongory_compile_ctx_leave_depth(void);

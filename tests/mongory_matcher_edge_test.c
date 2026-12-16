@@ -86,8 +86,8 @@ void test_explain_trace_print_dotted_keys_and_nor(void) {
   mongory_matcher_explain(m, pool);
   capture_stdout_end(saved_fd, tmp_out, explain_buf, sizeof(explain_buf));
   TEST_ASSERT_NULL(pool->error);
-  TEST_ASSERT_NOT_NULL(strstr(explain_buf, "And:"));
-  TEST_ASSERT_NOT_NULL(strstr(explain_buf, "Field:"));
+  TEST_ASSERT_NOT_NULL(strstr(explain_buf, "And\n"));
+  TEST_ASSERT_NOT_NULL(strstr(explain_buf, "Field(\""));
 #else
   mongory_matcher_explain(m, pool);
   TEST_ASSERT_NULL(pool->error);
@@ -123,7 +123,7 @@ void test_explain_trace_print_dotted_keys_and_nor(void) {
   capture_stdout_begin(&saved_fd, &tmp_out);
   mongory_matcher_print_trace(m);
   capture_stdout_end(saved_fd, tmp_out, trace_buf, sizeof(trace_buf));
-  TEST_ASSERT_NOT_NULL(strstr(trace_buf, "And:"));
+  TEST_ASSERT_NOT_NULL(strstr(trace_buf, "] And"));
   TEST_ASSERT_NOT_NULL(strstr(trace_buf, "Matched"));
 #else
   mongory_matcher_print_trace(m);

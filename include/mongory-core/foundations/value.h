@@ -51,8 +51,8 @@ typedef int (*mongory_value_compare_func)(mongory_value *a, mongory_value *b);
  * @brief Function pointer type for converting a mongory_value to a string representation.
  * @param value The mongory_value to convert.
  * @param pool The memory pool to allocate from.
- * @return char* A string literal representing the value, or NULL if allocation
- * fails. The string is a literal and should not be freed.
+ * @return char* A pool-allocated string representing the value, or NULL if
+ * allocation fails. Lifetime is tied to `pool` and should not be freed individually.
  */
 typedef char *(*mongory_value_to_str_func)(mongory_value *value, mongory_memory_pool *pool);
 
@@ -70,8 +70,8 @@ char *mongory_type_to_string(mongory_value *value);
  * The type of the returned pointer depends on the `mongory_value`'s type.
  * For example, for an MONGORY_TYPE_INT, it returns `int64_t*`.
  * @param value A pointer to the mongory_value.
- * @return void* A pointer to the internal data, or NULL if the type is unknown
- * or has no direct data pointer (e.g. MONGORY_TYPE_NULL).
+ * @return void* A pointer into `value->data`, or NULL if `value` is NULL or
+ * its type is unrecognized.
  */
 void *mongory_value_extract(mongory_value *value);
 

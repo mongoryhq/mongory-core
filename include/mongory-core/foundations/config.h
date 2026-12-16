@@ -98,7 +98,7 @@ void mongory_regex_options_func_set(mongory_regex_options_func func);
 /**
  * @brief Sets the custom regex stringify function.
  *
- * If not called, a default function that always returns NULL is used.
+ * If not called, a default function that returns `"//"` is used.
  *
  * @param func The custom regex stringify function to use.
  */

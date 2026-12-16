@@ -427,13 +427,15 @@ void test_explain_tree_and_trace_tree_return_structured_values(void) {
   TEST_ASSERT_NOT_NULL(explain);
   TEST_ASSERT_EQUAL_INT(MONGORY_TYPE_TABLE, explain->type);
   mongory_table *exp_tbl = explain->data.t;
-  TEST_ASSERT_EQUAL_STRING("And", exp_tbl->get(exp_tbl, "name")->data.s);
+  TEST_ASSERT_EQUAL_STRING("and", exp_tbl->get(exp_tbl, "kind")->data.s);
+  TEST_ASSERT_EQUAL_STRING("And", exp_tbl->get(exp_tbl, "label")->data.s);
   mongory_value *exp_children = exp_tbl->get(exp_tbl, "children");
   TEST_ASSERT_EQUAL_INT(MONGORY_TYPE_ARRAY, exp_children->type);
   TEST_ASSERT_EQUAL_UINT(2, exp_children->data.a->count);
   mongory_table *first_child = exp_children->data.a->get(exp_children->data.a, 0)->data.t;
-  TEST_ASSERT_EQUAL_STRING("Field", first_child->get(first_child, "name")->data.s);
+  TEST_ASSERT_EQUAL_STRING("field", first_child->get(first_child, "kind")->data.s);
   TEST_ASSERT_EQUAL_STRING("status", first_child->get(first_child, "field")->data.s);
+  TEST_ASSERT_EQUAL_INT64(0, first_child->get(first_child, "order")->data.i);
 
   // Short-circuiting trace_tree: status fails, so age subtree must be recursively marked "skip"
   mongory_memory_pool *trace_pool = mongory_memory_pool_new();
@@ -445,24 +447,77 @@ void test_explain_tree_and_trace_tree_return_structured_values(void) {
   TEST_ASSERT_NOT_NULL(trace);
   TEST_ASSERT_EQUAL_INT(MONGORY_TYPE_TABLE, trace->type);
   mongory_table *tr_tbl = trace->data.t;
-  TEST_ASSERT_EQUAL_STRING("fail", tr_tbl->get(tr_tbl, "result")->data.s);
+  TEST_ASSERT_EQUAL_STRING("fail", tr_tbl->get(tr_tbl, "status")->data.s);
+  TEST_ASSERT_TRUE(tr_tbl->get(tr_tbl, "exists")->data.b);
   mongory_array *tr_children = tr_tbl->get(tr_tbl, "children")->data.a;
   TEST_ASSERT_EQUAL_UINT(2, tr_children->count);
 
   mongory_table *status_node = tr_children->get(tr_children, 0)->data.t;
   TEST_ASSERT_EQUAL_STRING("status", status_node->get(status_node, "field")->data.s);
-  TEST_ASSERT_EQUAL_STRING("fail", status_node->get(status_node, "result")->data.s);
+  TEST_ASSERT_EQUAL_STRING("fail", status_node->get(status_node, "status")->data.s);
+  TEST_ASSERT_TRUE(status_node->get(status_node, "exists")->data.b);
+  TEST_ASSERT_NOT_NULL(status_node->get(status_node, "value_text"));
 
   mongory_table *age_node = tr_children->get(tr_children, 1)->data.t;
   TEST_ASSERT_EQUAL_STRING("age", age_node->get(age_node, "field")->data.s);
-  TEST_ASSERT_EQUAL_STRING("skip", age_node->get(age_node, "result")->data.s);
+  TEST_ASSERT_EQUAL_STRING("skip", age_node->get(age_node, "status")->data.s);
+  TEST_ASSERT_EQUAL_STRING("short-circuited", age_node->get(age_node, "detail")->data.s);
   mongory_array *age_children = age_node->get(age_node, "children")->data.a;
   TEST_ASSERT_TRUE(age_children->count > 0);
   mongory_table *age_inner = age_children->get(age_children, 0)->data.t;
-  TEST_ASSERT_EQUAL_STRING("skip", age_inner->get(age_inner, "result")->data.s);
+  TEST_ASSERT_EQUAL_STRING("skip", age_inner->get(age_inner, "status")->data.s);
+  TEST_ASSERT_EQUAL_STRING("$gte", age_inner->get(age_inner, "operator")->data.s);
 
   TEST_ASSERT_NULL(matcher->trace_stack);
   trace_pool->free(trace_pool);
+}
+
+void test_matcher_new_with_options_and_pool_reset_clears_error(void) {
+  mongory_memory_pool *pool = get_test_pool();
+  size_t orig_depth = mongory_max_depth_get();
+  size_t orig_nodes = mongory_max_nodes_get();
+
+  mongory_matcher_options opts = mongory_matcher_options_default();
+  TEST_ASSERT_EQUAL_UINT(MONGORY_DEFAULT_MAX_DEPTH, opts.max_depth);
+  TEST_ASSERT_EQUAL_UINT(MONGORY_DEFAULT_MAX_NODES, opts.max_nodes);
+
+  // Tight per-compile depth limit does not mutate global limits
+  opts.max_depth = 2;
+  mongory_value *deep = MG_TABLE_WRAP(pool, 1, "a.b.c", mongory_value_wrap_i(pool, 1));
+  TEST_ASSERT_NULL(mongory_matcher_new_with_options(pool, deep, NULL, &opts));
+  TEST_ASSERT_EQUAL_PTR(&MONGORY_DEPTH_LIMIT_ERROR, pool->error);
+  TEST_ASSERT_EQUAL_UINT(orig_depth, mongory_max_depth_get());
+  TEST_ASSERT_EQUAL_UINT(orig_nodes, mongory_max_nodes_get());
+
+  // pool->reset() clears pool->error automatically
+  pool->reset(pool);
+  TEST_ASSERT_NULL(pool->error);
+
+  // Per-compile node limit triggers MONGORY_NODE_LIMIT_ERROR
+  opts.max_depth = 16;
+  opts.max_nodes = 2;
+  mongory_value *wide = MG_TABLE_WRAP(pool, 3,
+    "a", mongory_value_wrap_i(pool, 1),
+    "b", mongory_value_wrap_i(pool, 2),
+    "c", mongory_value_wrap_i(pool, 3)
+  );
+  TEST_ASSERT_NULL(mongory_matcher_new_with_options(pool, wide, NULL, &opts));
+  TEST_ASSERT_EQUAL_PTR(&MONGORY_NODE_LIMIT_ERROR, pool->error);
+  TEST_ASSERT_EQUAL_UINT(orig_nodes, mongory_max_nodes_get());
+
+  pool->reset(pool);
+  TEST_ASSERT_NULL(pool->error);
+
+  // Per-compile unlimited (0) overrides strict global limits without touching them
+  mongory_max_depth_set(1);
+  opts.max_depth = 0;
+  opts.max_nodes = 0;
+  mongory_value *nested = MG_TABLE_WRAP(pool, 1, "a.b.c", mongory_value_wrap_i(pool, 7));
+  mongory_matcher *ok_m = mongory_matcher_new_with_options(pool, nested, NULL, &opts);
+  TEST_ASSERT_NOT_NULL(ok_m);
+  TEST_ASSERT_NULL(pool->error);
+  TEST_ASSERT_EQUAL_UINT(1, mongory_max_depth_get());
+  mongory_max_depth_set(orig_depth);
 }
 
 void test_matcher_new_rejects_null_pool_and_null_condition(void) {
@@ -488,6 +543,7 @@ int main(void) {
   RUN_TEST(test_lazy_implicit_array_matcher_updates_ancestor_priorities);
   RUN_TEST(test_lazy_implicit_array_matcher_resorts_composite_children);
   RUN_TEST(test_explain_tree_and_trace_tree_return_structured_values);
+  RUN_TEST(test_matcher_new_with_options_and_pool_reset_clears_error);
   RUN_TEST(test_matcher_new_rejects_null_pool_and_null_condition);
   return UNITY_END();
 }

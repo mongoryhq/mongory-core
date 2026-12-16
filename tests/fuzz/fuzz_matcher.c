@@ -193,9 +193,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
               fprintf(stderr, "fuzz invariant violation: trace_tree returned NULL or non-table\n");
               abort();
             }
-            mongory_value *res = trace->data.t->get(trace->data.t, "result");
+            mongory_value *res = trace->data.t->get(trace->data.t, "status");
             if (!res || res->type != MONGORY_TYPE_STRING || !res->data.s) {
-              fprintf(stderr, "fuzz invariant violation: trace_tree missing string result\n");
+              fprintf(stderr, "fuzz invariant violation: trace_tree missing string status\n");
               abort();
             }
             bool trace_matched = strcmp(res->data.s, "pass") == 0;

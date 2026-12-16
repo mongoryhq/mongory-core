@@ -16,18 +16,48 @@
 
 // Forward declaration for the main matcher structure.
 typedef struct mongory_matcher mongory_matcher;
+
 /**
- * @brief Creates a new generic matcher instance.
+ * @brief Per-compile options for `mongory_matcher_new_with_options`.
+ *
+ * A value of `0` for `max_depth` or `max_nodes` disables that limit.
+ * Initialize with `mongory_matcher_options_default()` for library defaults.
+ */
+typedef struct mongory_matcher_options {
+  size_t max_depth; /**< Maximum condition nesting depth (0 = unlimited). */
+  size_t max_nodes; /**< Maximum compiled matcher nodes (0 = unlimited). */
+} mongory_matcher_options;
+
+/**
+ * @brief Returns default per-compile matcher options (`MONGORY_DEFAULT_MAX_DEPTH`, `MONGORY_DEFAULT_MAX_NODES`).
+ */
+mongory_matcher_options mongory_matcher_options_default(void);
+
+/**
+ * @brief Creates a new generic matcher instance with optional per-compile options.
  *
  * Expands unescaped dotted field paths (e.g. `"a.b.c": 1` -> `{"a": {"b": {"c": 1}}}`),
  * unescapes `\.` into literal `.`, and preserves leaf collisions via `$and` before
  * building the matcher tree.
  *
  * @param pool The memory pool to use for the matcher's allocations.
- * @param condition A `mongory_value` representing the condition for this
- * matcher.
- * @return mongory_matcher* A pointer to the newly created matcher, or NULL on
- * failure.
+ * @param condition A `mongory_value` representing the condition for this matcher.
+ * @param extern_ctx Optional opaque context forwarded to custom matcher lookup/build hooks.
+ * @param options Optional per-compile options; pass NULL to inherit global limits.
+ * @return mongory_matcher* A pointer to the newly created matcher, or NULL on failure.
+ */
+mongory_matcher *mongory_matcher_new_with_options(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx,
+                                                  const mongory_matcher_options *options);
+
+/**
+ * @brief Creates a new generic matcher instance using the current global limits.
+ *
+ * Equivalent to `mongory_matcher_new_with_options(pool, condition, extern_ctx, NULL)`.
+ *
+ * @param pool The memory pool to use for the matcher's allocations.
+ * @param condition A `mongory_value` representing the condition for this matcher.
+ * @param extern_ctx Optional opaque context forwarded to custom matcher lookup/build hooks.
+ * @return mongory_matcher* A pointer to the newly created matcher, or NULL on failure.
  */
 mongory_matcher *mongory_matcher_new(mongory_memory_pool *pool, mongory_value *condition, void *extern_ctx);
 
@@ -42,9 +72,9 @@ bool mongory_matcher_match(mongory_matcher *matcher, mongory_value *value);
 /**
  * @brief Builds and returns the structured explain tree for a matcher.
  *
- * Each node is a `mongory_value` wrapping a `mongory_table` with keys:
- * `"name"`, `"condition"`, `"priority"`, `"children"` (array of child nodes),
- * and `"field"` (for Field matchers).
+ * Each node is a `mongory_value` wrapping a `mongory_table` conforming to the
+ * unified snake_case schema: `"kind"`, `"label"`, `"priority"`, `"children"`,
+ * plus optional `"order"`, `"operator"`, and `"field"` (for `"field"` nodes).
  *
  * @param matcher The matcher to explain.
  * @param temp_pool The temporary pool to allocate the tree from.
@@ -62,10 +92,15 @@ void mongory_matcher_explain(mongory_matcher *matcher, mongory_memory_pool *temp
 /**
  * @brief Traces a matcher against `value` and returns the structured trace tree.
  *
- * Each node is a `mongory_value` wrapping a `mongory_table` with keys:
- * `"name"`, `"condition"`, `"priority"`, `"result"` (`"pass"`, `"fail"`, or `"skip"`),
- * `"children"` (array of child nodes), optional `"field"` (for Field matchers),
- * and optional `"record"` (omitted for skipped nodes or missing values).
+ * Each node is a `mongory_value` wrapping a `mongory_table` conforming to the
+ * unified snake_case schema: `"kind"`, `"label"`, `"priority"`,
+ * `"status"` (`"pass"`, `"fail"`, or `"skip"`), `"children"`, plus optional
+ * `"order"`, `"operator"`, `"field"`, `"exists"`, `"value"`, `"value_text"`,
+ * and `"detail"`.
+ *
+ * @note Tracing temporarily instruments `matcher` in place and is not safe to
+ * run concurrently with `mongory_matcher_match` on the same matcher without
+ * external synchronization.
  *
  * @param matcher The matcher to trace.
  * @param value The value to trace.

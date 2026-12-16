@@ -36,14 +36,19 @@ static void expect(mongory_matcher *m, const char *record_json, bool expected) {
   TEST_ASSERT_EQUAL_MESSAGE(expected, mongory_matcher_match(m, record), record_json);
   mongory_value *trace = mongory_matcher_trace_tree(m, record);
   TEST_ASSERT_NOT_NULL(trace);
-  mongory_value *result = trace->data.t->get(trace->data.t, "result");
-  TEST_ASSERT_NOT_NULL(result);
-  TEST_ASSERT_EQUAL_STRING_MESSAGE(expected ? "pass" : "fail", result->data.s, record_json);
+  mongory_value *status = trace->data.t->get(trace->data.t, "status");
+  TEST_ASSERT_NOT_NULL(status);
+  TEST_ASSERT_EQUAL_STRING_MESSAGE(expected ? "pass" : "fail", status->data.s, record_json);
 }
 
-static const char *node_name(mongory_value *node) {
-  mongory_value *name = node->data.t->get(node->data.t, "name");
-  return name ? name->data.s : NULL;
+static const char *node_kind(mongory_value *node) {
+  mongory_value *kind = node->data.t->get(node->data.t, "kind");
+  return kind ? kind->data.s : NULL;
+}
+
+static const char *node_op(mongory_value *node) {
+  mongory_value *op = node->data.t->get(node->data.t, "operator");
+  return op ? op->data.s : NULL;
 }
 
 static mongory_value *node_child(mongory_value *node, size_t i) {
@@ -119,7 +124,7 @@ void test_non_null_negations_are_not_lifted(void) {
     mongory_matcher *m = compile(conds[i]);
     mongory_value *tree = mongory_matcher_explain_tree(m, pool);
     TEST_ASSERT_NOT_NULL(tree);
-    TEST_ASSERT_EQUAL_STRING_MESSAGE("Field", node_name(tree), conds[i]);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("field", node_kind(tree), conds[i]);
   }
   mongory_matcher *ne = compile("{\"a\":{\"$ne\":5}}");
   expect(ne, "{}", true);
@@ -201,36 +206,36 @@ void test_explain_shape_of_lifted_negation(void) {
   mongory_matcher *lit = compile("{\"a\":null}");
   mongory_value *lit_tree = mongory_matcher_explain_tree(lit, pool);
   TEST_ASSERT_NOT_NULL(lit_tree);
-  TEST_ASSERT_EQUAL_STRING("Field", node_name(lit_tree));
+  TEST_ASSERT_EQUAL_STRING("field", node_kind(lit_tree));
   TEST_ASSERT_EQUAL_STRING("a", lit_tree->data.t->get(lit_tree->data.t, "field")->data.s);
-  TEST_ASSERT_EQUAL_STRING("Eq", node_name(node_child(lit_tree, 0)));
+  TEST_ASSERT_EQUAL_STRING("$eq", node_op(node_child(lit_tree, 0)));
 
   mongory_matcher *m = compile("{\"a\":{\"$ne\":null}}");
   mongory_value *tree = mongory_matcher_explain_tree(m, pool);
   TEST_ASSERT_NOT_NULL(tree);
-  TEST_ASSERT_EQUAL_STRING("Not", node_name(tree));
+  TEST_ASSERT_EQUAL_STRING("not", node_kind(tree));
   mongory_value *field = node_child(tree, 0);
-  TEST_ASSERT_EQUAL_STRING("Field", node_name(field));
+  TEST_ASSERT_EQUAL_STRING("field", node_kind(field));
   TEST_ASSERT_EQUAL_STRING("a", field->data.t->get(field->data.t, "field")->data.s);
-  TEST_ASSERT_EQUAL_STRING("Eq", node_name(node_child(field, 0)));
+  TEST_ASSERT_EQUAL_STRING("$eq", node_op(node_child(field, 0)));
 
   mongory_matcher *both = compile("{\"a\":{\"$gt\":1,\"$nin\":[null]}}");
   mongory_value *and_tree = mongory_matcher_explain_tree(both, pool);
   TEST_ASSERT_NOT_NULL(and_tree);
-  TEST_ASSERT_EQUAL_STRING("And", node_name(and_tree));
-  const char *first = node_name(node_child(and_tree, 0));
-  const char *second = node_name(node_child(and_tree, 1));
-  TEST_ASSERT_TRUE((strcmp(first, "Field") == 0 && strcmp(second, "Not") == 0) ||
-                   (strcmp(first, "Not") == 0 && strcmp(second, "Field") == 0));
+  TEST_ASSERT_EQUAL_STRING("and", node_kind(and_tree));
+  const char *first = node_kind(node_child(and_tree, 0));
+  const char *second = node_kind(node_child(and_tree, 1));
+  TEST_ASSERT_TRUE((strcmp(first, "field") == 0 && strcmp(second, "not") == 0) ||
+                   (strcmp(first, "not") == 0 && strcmp(second, "field") == 0));
 }
 
 void test_trace_skips_inner_on_non_object_root(void) {
   mongory_matcher *m = compile("{\"a\":{\"$ne\":null}}");
   mongory_value *trace = mongory_matcher_trace_tree(m, json_string_to_mongory_value(pool, "null"));
   TEST_ASSERT_NOT_NULL(trace);
-  TEST_ASSERT_EQUAL_STRING("fail", trace->data.t->get(trace->data.t, "result")->data.s);
+  TEST_ASSERT_EQUAL_STRING("fail", trace->data.t->get(trace->data.t, "status")->data.s);
   mongory_value *inner = node_child(trace, 0);
-  TEST_ASSERT_EQUAL_STRING("skip", inner->data.t->get(inner->data.t, "result")->data.s);
+  TEST_ASSERT_EQUAL_STRING("skip", inner->data.t->get(inner->data.t, "status")->data.s);
 }
 
 void test_lifting_respects_depth_limit(void) {

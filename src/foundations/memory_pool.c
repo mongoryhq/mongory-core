@@ -294,6 +294,7 @@ static inline void mongory_memory_pool_reset(mongory_memory_pool *pool) {
     node = node->next;
   }
   pool_ctx->total_bytes = total;
+  pool->error = NULL;
 }
 
 /**

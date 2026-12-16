@@ -23,15 +23,26 @@
 
 static MONGORY_THREAD_LOCAL mongory_compile_ctx mongory_tls_compile_ctx = {0};
 
-mongory_compile_ctx mongory_compile_ctx_begin(void) {
+mongory_compile_ctx mongory_compile_ctx_begin_with_limits(size_t max_depth, size_t max_nodes) {
   mongory_compile_ctx saved = mongory_tls_compile_ctx;
   mongory_tls_compile_ctx.active = true;
   mongory_tls_compile_ctx.depth = 0;
   mongory_tls_compile_ctx.nodes = 0;
-  mongory_tls_compile_ctx.max_depth = mongory_max_depth_get();
-  mongory_tls_compile_ctx.max_nodes = mongory_max_nodes_get();
+  mongory_tls_compile_ctx.max_depth = max_depth;
+  mongory_tls_compile_ctx.max_nodes = max_nodes;
   mongory_tls_compile_ctx.field_depth = 0;
   return saved;
+}
+
+mongory_compile_ctx mongory_compile_ctx_begin(void) {
+  return mongory_compile_ctx_begin_with_limits(mongory_max_depth_get(), mongory_max_nodes_get());
+}
+
+size_t mongory_compile_ctx_max_depth(void) {
+  if (mongory_tls_compile_ctx.active) {
+    return mongory_tls_compile_ctx.max_depth;
+  }
+  return mongory_max_depth_get();
 }
 
 void mongory_compile_ctx_end(mongory_compile_ctx saved) {
