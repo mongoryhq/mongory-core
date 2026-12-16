@@ -84,20 +84,25 @@ string(STRIP "${MONGORY_PC_LIBS_PRIVATE}" MONGORY_PC_LIBS_PRIVATE)
 
 # Optional raw JSON adapter (opt-in; mongory-core itself stays zero-dependency)
 option(MONGORY_WITH_JSON "Build optional yyjson raw JSON adapter (mongory-core-json)" OFF)
+set(MONGORY_JSON_USES_EXTERNAL_YYJSON OFF)
+set(MONGORY_JSON_INSTALL_YYJSON OFF)
 if(MONGORY_WITH_JSON)
     find_package(yyjson QUIET)
     if(TARGET yyjson::yyjson)
         set(MONGORY_YYJSON_TARGET yyjson::yyjson)
+        set(MONGORY_JSON_USES_EXTERNAL_YYJSON ON)
     elseif(EXISTS "${CMAKE_SOURCE_DIR}/third_party/yyjson/yyjson.c")
-        add_library(yyjson STATIC third_party/yyjson/yyjson.c)
-        target_include_directories(yyjson PUBLIC
+        add_library(mongory-core-yyjson STATIC third_party/yyjson/yyjson.c)
+        add_library(yyjson ALIAS mongory-core-yyjson)
+        target_include_directories(mongory-core-yyjson PUBLIC
             $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/third_party/yyjson>
         )
-        set_target_properties(yyjson PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        set_target_properties(mongory-core-yyjson PROPERTIES POSITION_INDEPENDENT_CODE ON)
         if(NOT MSVC)
-            target_compile_options(yyjson PRIVATE -Wno-unused-parameter)
+            target_compile_options(mongory-core-yyjson PRIVATE -Wno-unused-parameter)
         endif()
-        set(MONGORY_YYJSON_TARGET yyjson)
+        set(MONGORY_YYJSON_TARGET mongory-core-yyjson)
+        set(MONGORY_JSON_INSTALL_YYJSON ON)
     else()
         include(FetchContent)
         FetchContent_Declare(
@@ -106,14 +111,19 @@ if(MONGORY_WITH_JSON)
             GIT_TAG 0.13.0
         )
         set(YYJSON_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+        set(YYJSON_INSTALL OFF CACHE BOOL "" FORCE)
         FetchContent_MakeAvailable(yyjson)
         set_target_properties(yyjson PROPERTIES POSITION_INDEPENDENT_CODE ON)
         set(MONGORY_YYJSON_TARGET yyjson)
+        set(MONGORY_JSON_INSTALL_YYJSON ON)
     endif()
 
     add_library(mongory-core-json STATIC src/adapters/json_adapter.c)
     add_library(mongory-core::json ALIAS mongory-core-json)
-    set_target_properties(mongory-core-json PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    set_target_properties(mongory-core-json PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        EXPORT_NAME json
+    )
     target_include_directories(mongory-core-json
         PUBLIC
             $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -334,9 +344,15 @@ if(MONGORY_WITH_JSON)
     install(FILES include/mongory-core/adapters/json.h
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/mongory-core/adapters
     )
-    install(TARGETS mongory-core-json
+    set(MONGORY_JSON_INSTALL_TARGETS mongory-core-json)
+    if(MONGORY_JSON_INSTALL_YYJSON)
+        list(APPEND MONGORY_JSON_INSTALL_TARGETS ${MONGORY_YYJSON_TARGET})
+    endif()
+    install(TARGETS ${MONGORY_JSON_INSTALL_TARGETS}
+        EXPORT mongory-coreTargets
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     )
 endif()
 

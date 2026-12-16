@@ -4,6 +4,9 @@ include(CMakeFindDependencyMacro)
 if(NOT WIN32)
     find_dependency(Threads)
 endif()
+if(@MONGORY_JSON_USES_EXTERNAL_YYJSON@)
+    find_dependency(yyjson)
+endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/mongory-coreTargets.cmake")
 
