@@ -66,17 +66,19 @@ See [docs/performance.md](docs/performance.md) and [`scripts/bench.sh`](scripts/
 
 ## Explain & Trace
 
-`mongory-core` provides both structured tree APIs (returning `mongory_value *` trees allocated in your arena pool) and stdout helpers:
+`mongory-core` provides both structured tree APIs (returning `mongory_value *` tables allocated in your arena pool, conforming to the unified `snake_case` [`mongory-spec` schema](https://github.com/mongoryhq/mongory-spec/blob/main/docs/explain-trace-schema.md)) and stdout helpers:
 
 ```c
-// Structured explain tree: { "name", "condition", "priority", "children", ["field"] }
+// Explain node: { "kind", "label", "priority", "children", ["order"], ["operator"], ["field"] }
 mongory_value *explain_node = mongory_matcher_explain_tree(matcher, pool);
 mongory_matcher_explain(matcher, pool);
 
-// Structured trace tree: { ..., "result": "pass"|"fail"|"skip", "children", ["record"] }
+// Trace node: { ..., "status": "pass"|"fail"|"skip", "children", ["exists"], ["value"], ["value_text"], ["detail"] }
 mongory_value *trace_node = mongory_matcher_trace_tree(matcher, doc);
 bool matched = mongory_matcher_trace(matcher, doc);
 ```
+
+See [docs/api.md](docs/api.md) for the full C99 API guide (per-compile options, arena pool lifecycle, `mongory-core::json`, adapter hooks, and thread safety).
 
 ## Building, Installing & Testing
 
@@ -112,8 +114,10 @@ cmake -B build-san -DMONGORY_SANITIZERS=address,undefined -S .
 ```
 
 ```cmake
-find_package(mongory-core 0.3 REQUIRED)
+find_package(mongory-core 0.5 REQUIRED)
 target_link_libraries(my_app PRIVATE mongory-core::mongory-core)
+# When installed with -DMONGORY_WITH_JSON=ON:
+target_link_libraries(my_app PRIVATE mongory-core::json)
 ```
 
 ```bash
@@ -132,8 +136,8 @@ cc main.c $(pkg-config --cflags --libs mongory-core)
 
 ## Safety, Limits & ReDoS Protection
 
-- **Memory Pool Limits**: Geometric chunk growth is capped at `MONGORY_DEFAULT_MAX_CHUNK_SIZE` (4 MiB). Use `mongory_memory_pool_set_limits(pool, max_chunk_size, max_total_bytes)` to enforce a per-pool memory budget, or provide a custom `mongory_memory_pool` vtable (`alloc`/`trace`/`reset`/`free`). Allocation failures report `MONGORY_ERROR_MEMORY` via `&MONGORY_ALLOC_ERROR` without dereferencing `NULL`.
-- **Compile Limits (`MaxDepth` / `MaxNodes`)**: Defaults `64` / `4096` (configurable via `mongory_max_depth_set` / `mongory_max_nodes_set`; `0` = unlimited). Exceeding either limit fails cleanly with `MONGORY_ERROR_LIMIT_EXCEEDED`.
+- **Memory Pool Limits**: Geometric chunk growth is capped at `MONGORY_DEFAULT_MAX_CHUNK_SIZE` (4 MiB). Use `mongory_memory_pool_set_limits(pool, max_chunk_size, max_total_bytes)` to enforce a per-pool memory budget, or provide a custom `mongory_memory_pool` vtable (`alloc`/`trace`/`reset`/`free`; `pool->reset()` clears `pool->error`). Allocation failures report `MONGORY_ERROR_MEMORY` via `&MONGORY_ALLOC_ERROR` without dereferencing `NULL`.
+- **Per-Compile Limits (`MaxDepth` / `MaxNodes`)**: Prefer `mongory_matcher_options opts = mongory_matcher_options_default();` with `mongory_matcher_new_with_options(pool, query, extern_ctx, &opts)` to set per-compile limits safely without mutating global state (defaults `64` / `4096`; `0` = unlimited). Process-wide defaults can still be adjusted with `mongory_max_depth_set` / `mongory_max_nodes_set`. Exceeding either limit fails cleanly with `MONGORY_ERROR_LIMIT_EXCEEDED`.
 - **External Regex Adapter ReDoS Guidance**: When evaluating untrusted patterns with a backtracking engine, configure match/backtrack limits (e.g., `pcre2_set_match_limit` + `pcre2_set_depth_limit` as in [`tests/conformance/mongory_spec_conformance.c`](tests/conformance/mongory_spec_conformance.c), or `onig_set_retry_limit_in_match`), or prefer linear-time RE2.
 
 ## License
