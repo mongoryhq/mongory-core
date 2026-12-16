@@ -32,7 +32,7 @@ typedef struct yyjson_mongory_array_t {
   yyjson_val **elems; // Lazily populated O(1) index table on first get()
 } yyjson_mongory_array_t;
 
-static mongory_value *yyjson_table_get(mongory_table *self, char *key) {
+static mongory_value *yyjson_table_get(mongory_table *self, const char *key) {
   if (!self || !key) {
     return NULL;
   }
@@ -54,21 +54,21 @@ static bool yyjson_table_each(mongory_table *self, void *acc, mongory_table_each
   yyjson_obj_foreach(tbl->obj, idx, max, key, val) {
     const char *k = yyjson_get_str(key);
     mongory_value *wrapped = yyjson_mongory_value_wrap_shallow(self->pool, val);
-    if (!wrapped || !callback((char *)k, wrapped, acc)) {
+    if (!wrapped || !callback(k, wrapped, acc)) {
       return false;
     }
   }
   return true;
 }
 
-static bool yyjson_table_set_readonly(mongory_table *self, char *key, mongory_value *value) {
+static bool yyjson_table_set_readonly(mongory_table *self, const char *key, mongory_value *value) {
   (void)self;
   (void)key;
   (void)value;
   return false;
 }
 
-static bool yyjson_table_del_readonly(mongory_table *self, char *key) {
+static bool yyjson_table_del_readonly(mongory_table *self, const char *key) {
   (void)self;
   (void)key;
   return false;

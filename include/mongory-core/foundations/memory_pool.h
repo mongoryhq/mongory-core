@@ -16,6 +16,10 @@
 #include <stdbool.h>
 #include <stdlib.h> // For size_t
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // Forward declaration of the memory pool structure.
 typedef struct mongory_memory_pool mongory_memory_pool;
 
@@ -91,7 +95,7 @@ struct mongory_memory_pool {
  * NULL if creation fails (e.g., initial memory allocation for the pool's
  * context failed).
  */
-mongory_memory_pool *mongory_memory_pool_new();
+mongory_memory_pool *mongory_memory_pool_new(void);
 
 /**
  * @brief Configures chunk growth cap and total byte budget for a core memory pool.
@@ -110,5 +114,9 @@ void mongory_memory_pool_set_limits(mongory_memory_pool *pool, size_t max_chunk_
  * @brief Returns total chunk bytes currently allocated by a core memory pool.
  */
 size_t mongory_memory_pool_total_bytes(const mongory_memory_pool *pool);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* MONGORY_MEMORY_POOL */

@@ -14,6 +14,10 @@
 #include "mongory-core/foundations/value.h"
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * @brief Function pointer type for custom regex matching.
  *
@@ -117,13 +121,13 @@ void mongory_value_converter_shallow_convert_set(mongory_shallow_convert_func sh
  * @return bool True if the value matches the matcher, false otherwise.
  */
 typedef struct mongory_matcher_custom_context {
-  char *name; // Name of the custom matcher.
+  const char *name; // Name of the custom matcher.
   void *external_matcher; // External reference to the custom matcher.
 } mongory_matcher_custom_context;
 
 void mongory_custom_matcher_match_func_set(bool (*match)(void *external_matcher, mongory_value *value));
-void mongory_custom_matcher_build_func_set(mongory_matcher_custom_context *(*build)(char *key, mongory_value *condition, void *extern_ctx));
-void mongory_custom_matcher_lookup_func_set(bool (*lookup)(char *key, void *extern_ctx));
+void mongory_custom_matcher_build_func_set(mongory_matcher_custom_context *(*build)(const char *key, mongory_value *condition, void *extern_ctx));
+void mongory_custom_matcher_lookup_func_set(bool (*lookup)(const char *key, void *extern_ctx));
 
 void mongory_matcher_trace_result_colorful_set(bool colorful);
 
@@ -178,5 +182,9 @@ void mongory_global_malloc_set(mongory_global_malloc_func func);
  * Pass NULL to restore the default deallocator (`free`).
  */
 void mongory_global_free_set(mongory_global_free_func func);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* MONGORY_FOUNDATIONS_CONFIG_H */

@@ -60,7 +60,7 @@ typedef struct mongory_matcher_implicit_array_parse_table_context {
  * @param acc Pointer to `mongory_matcher_implicit_array_parse_table_context`.
  * @return Always true to continue.
  */
-static inline bool mongory_is_elem_match_operator(char *key, mongory_value *value) {
+static inline bool mongory_is_elem_match_operator(const char *key, mongory_value *value) {
   if (strcmp(key, "$gt") == 0 || strcmp(key, "$gte") == 0 ||
       strcmp(key, "$lt") == 0 || strcmp(key, "$lte") == 0 ||
       strcmp(key, "$regex") == 0 || strcmp(key, "$options") == 0) {
@@ -72,7 +72,7 @@ static inline bool mongory_is_elem_match_operator(char *key, mongory_value *valu
   return false;
 }
 
-static inline bool mongory_matcher_implicit_array_parse_table_foreach(char *key, mongory_value *value, void *acc) {
+static inline bool mongory_matcher_implicit_array_parse_table_foreach(const char *key, mongory_value *value, void *acc) {
   mongory_matcher_implicit_array_parse_table_context *context = (mongory_matcher_implicit_array_parse_table_context *)acc;
   mongory_table *parsed_table_for_operators = context->parsed_table;
   mongory_table *table_for_elem_match_conditions = context->elem_match_table;

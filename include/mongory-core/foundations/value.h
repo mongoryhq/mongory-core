@@ -16,81 +16,20 @@
 #include <stdbool.h>
 #include <stdint.h> // For int64_t
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // Forward declarations for complex types that can be stored in mongory_value.
 struct mongory_array;
 struct mongory_table;
 
-// Forward declaration of mongory_value itself and its type enum.
+// Forward declaration of mongory_value itself.
 struct mongory_value;
 /**
  * @brief Alias for `struct mongory_value`.
  */
 typedef struct mongory_value mongory_value;
-
-enum mongory_type;
-/**
- * @brief Alias for `enum mongory_type`.
- */
-typedef enum mongory_type mongory_type;
-
-/**
- * @brief Function pointer type for comparing two mongory_value instances.
- *
- * @param a The first mongory_value.
- * @param b The second mongory_value.
- * @return int Returns:
- *         - 0 if a is equal to b.
- *         - A negative value if a is less than b.
- *         - A positive value if a is greater than b.
- *         - `mongory_value_compare_fail` (a specific constant) if the types
- *           are incompatible for comparison or an error occurs.
- */
-typedef int (*mongory_value_compare_func)(mongory_value *a, mongory_value *b);
-
-/**
- * @brief Function pointer type for converting a mongory_value to a string representation.
- * @param value The mongory_value to convert.
- * @param pool The memory pool to allocate from.
- * @return char* A pool-allocated string representing the value, or NULL if
- * allocation fails. Lifetime is tied to `pool` and should not be freed individually.
- */
-typedef char *(*mongory_value_to_str_func)(mongory_value *value, mongory_memory_pool *pool);
-
-/**
- * @brief Converts the type of a mongory_value to its string representation.
- * @param value A pointer to the mongory_value.
- * @return char* A string literal representing the type (e.g., "Int", "String").
- * Returns "UnknownType" if the type is not recognized. This string is a
- * literal and should not be freed.
- */
-char *mongory_type_to_string(mongory_value *value);
-
-/**
- * @brief Extracts a pointer to the raw data stored within a mongory_value.
- * The type of the returned pointer depends on the `mongory_value`'s type.
- * For example, for an MONGORY_TYPE_INT, it returns `int64_t*`.
- * @param value A pointer to the mongory_value.
- * @return void* A pointer into `value->data`, or NULL if `value` is NULL or
- * its type is unrecognized.
- */
-void *mongory_value_extract(mongory_value *value);
-
-/** @name Mongory Value Wrapper Functions
- *  Functions to create mongory_value instances from basic C types.
- *  These functions allocate a new mongory_value from the provided pool.
- *  @{
- */
-mongory_value *mongory_value_wrap_n(mongory_memory_pool *pool, void *n);
-mongory_value *mongory_value_wrap_b(mongory_memory_pool *pool, bool b);
-mongory_value *mongory_value_wrap_i(mongory_memory_pool *pool, int64_t i);
-mongory_value *mongory_value_wrap_d(mongory_memory_pool *pool, double d);
-mongory_value *mongory_value_wrap_s(mongory_memory_pool *pool, char *s);
-mongory_value *mongory_value_wrap_a(mongory_memory_pool *pool, struct mongory_array *a);
-mongory_value *mongory_value_wrap_t(mongory_memory_pool *pool, struct mongory_table *t);
-mongory_value *mongory_value_wrap_regex(mongory_memory_pool *pool, void *regex);
-mongory_value *mongory_value_wrap_ptr(mongory_memory_pool *pool, void *ptr);
-mongory_value *mongory_value_wrap_u(mongory_memory_pool *pool, void *u);
-/** @} */
 
 /**
  * @def MONGORY_TYPE_MACRO
@@ -125,11 +64,70 @@ mongory_value *mongory_value_wrap_u(mongory_memory_pool *pool, void *u);
  * @brief Enumerates the possible data types a mongory_value can hold.
  * Values are generated using MONGORY_TYPE_MACRO and MONGORY_ENUM_MAGIC.
  */
-enum mongory_type {
+typedef enum mongory_type {
 #define DEFINE_ENUM(name, num, str, field) name = num * MONGORY_ENUM_MAGIC,
   MONGORY_TYPE_MACRO(DEFINE_ENUM)
 #undef DEFINE_ENUM
-};
+} mongory_type;
+
+/**
+ * @brief Function pointer type for comparing two mongory_value instances.
+ *
+ * @param a The first mongory_value.
+ * @param b The second mongory_value.
+ * @return int Returns:
+ *         - 0 if a is equal to b.
+ *         - A negative value if a is less than b.
+ *         - A positive value if a is greater than b.
+ *         - `mongory_value_compare_fail` (a specific constant) if the types
+ *           are incompatible for comparison or an error occurs.
+ */
+typedef int (*mongory_value_compare_func)(mongory_value *a, mongory_value *b);
+
+/**
+ * @brief Function pointer type for converting a mongory_value to a string representation.
+ * @param value The mongory_value to convert.
+ * @param pool The memory pool to allocate from.
+ * @return char* A pool-allocated string representing the value, or NULL if
+ * allocation fails. Lifetime is tied to `pool` and should not be freed individually.
+ */
+typedef char *(*mongory_value_to_str_func)(mongory_value *value, mongory_memory_pool *pool);
+
+/**
+ * @brief Converts the type of a mongory_value to its string representation.
+ * @param value A pointer to the mongory_value.
+ * @return const char* A string literal representing the type (e.g., "Int", "String").
+ * Returns "UnknownType" if the type is not recognized. This string is a
+ * literal and should not be freed.
+ */
+const char *mongory_type_to_string(mongory_value *value);
+
+/**
+ * @brief Extracts a pointer to the raw data stored within a mongory_value.
+ * The type of the returned pointer depends on the `mongory_value`'s type.
+ * For example, for an MONGORY_TYPE_INT, it returns `int64_t*`.
+ * @param value A pointer to the mongory_value.
+ * @return void* A pointer into `value->data`, or NULL if `value` is NULL or
+ * its type is unrecognized.
+ */
+void *mongory_value_extract(mongory_value *value);
+
+/** @name Mongory Value Wrapper Functions
+ *  Functions to create mongory_value instances from basic C types.
+ *  These functions allocate a new mongory_value from the provided pool.
+ *  @{
+ */
+mongory_value *mongory_value_wrap_n(mongory_memory_pool *pool, void *n);
+mongory_value *mongory_value_wrap_b(mongory_memory_pool *pool, bool b);
+mongory_value *mongory_value_wrap_i(mongory_memory_pool *pool, int64_t i);
+mongory_value *mongory_value_wrap_d(mongory_memory_pool *pool, double d);
+mongory_value *mongory_value_wrap_s(mongory_memory_pool *pool, const char *s);
+mongory_value *mongory_value_wrap_a(mongory_memory_pool *pool, struct mongory_array *a);
+mongory_value *mongory_value_wrap_t(mongory_memory_pool *pool, struct mongory_table *t);
+mongory_value *mongory_value_wrap_regex(mongory_memory_pool *pool, void *regex);
+mongory_value *mongory_value_wrap_ptr(mongory_memory_pool *pool, void *ptr);
+mongory_value *mongory_value_wrap_u(mongory_memory_pool *pool, void *u);
+/** @} */
 
 /**
  * @var mongory_value_compare_fail
@@ -171,5 +169,9 @@ struct mongory_value {
   void *origin;              /**< Optional pointer to an original external value, useful for
                                 bridging with other data systems. */
 };
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* MONGORY_VALUE */

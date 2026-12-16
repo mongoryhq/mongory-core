@@ -144,7 +144,7 @@ void mongory_regex_stringify_func_set(mongory_regex_stringify_func func) {
  * @return mongory_matcher_build_func A function pointer to the matcher's
  * constructor, or NULL if not found.
  */
-mongory_matcher_build_func mongory_matcher_build_func_get(char *name) {
+mongory_matcher_build_func mongory_matcher_build_func_get(const char *name) {
   if (!name || name[0] != '$') {
     return NULL;
   }
@@ -178,11 +178,11 @@ void mongory_custom_matcher_match_func_set(bool (*match)(void *external_matcher,
   mongory_custom_matcher_adapter.match = match;
 }
 
-void mongory_custom_matcher_build_func_set(mongory_matcher_custom_context *(*build)(char *key, mongory_value *condition, void *extern_ctx)) {
+void mongory_custom_matcher_build_func_set(mongory_matcher_custom_context *(*build)(const char *key, mongory_value *condition, void *extern_ctx)) {
   mongory_custom_matcher_adapter.build = build;
 }
 
-void mongory_custom_matcher_lookup_func_set(bool (*lookup)(char *key, void *extern_ctx)) {
+void mongory_custom_matcher_lookup_func_set(bool (*lookup)(const char *key, void *extern_ctx)) {
   mongory_custom_matcher_adapter.lookup = lookup;
 }
 

@@ -395,7 +395,7 @@ static inline void mongory_memory_pool_trace(mongory_memory_pool *pool, void *pt
  *
  * @return mongory_memory_pool* Pointer to the new pool, or NULL on failure.
  */
-mongory_memory_pool *mongory_memory_pool_new() {
+mongory_memory_pool *mongory_memory_pool_new(void) {
   // Allocate the main pool structure.
   mongory_memory_pool *pool = (mongory_memory_pool *)mongory_pool_zalloc(sizeof(mongory_memory_pool));
   if (!pool) {

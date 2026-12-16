@@ -57,7 +57,7 @@ typedef struct mongory_field_matcher {
  * are lifted into "Not" nodes wrapping the field of their positive form.
  * @return A new field matcher, or NULL on failure.
  */
-mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *field, mongory_value *condition, void *extern_ctx);
+mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, const char *field, mongory_value *condition, void *extern_ctx);
 
 /**
  * @brief Creates a "NOT" ($not) matcher.

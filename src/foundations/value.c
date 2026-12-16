@@ -25,7 +25,7 @@
  * @param value The mongory_value to inspect.
  * @return A string like "Int", "String", "Array", etc., or "UnknownType".
  */
-char *mongory_type_to_string(mongory_value *value) {
+const char *mongory_type_to_string(mongory_value *value) {
   if (!value)
     return "NullValuePtr"; // Handle null pointer to value itself
   switch (value->type) {
@@ -228,7 +228,7 @@ static inline int mongory_value_string_compare(mongory_value *a, mongory_value *
 }
 
 /** Wraps a string. Makes a copy of the string using the pool. */
-mongory_value *mongory_value_wrap_s(mongory_memory_pool *pool, char *s_val) {
+mongory_value *mongory_value_wrap_s(mongory_memory_pool *pool, const char *s_val) {
   mongory_value *value = mongory_value_new(pool);
   if (!value)
     return NULL;
@@ -304,7 +304,7 @@ typedef struct mongory_table_compare_context {
   bool equal;
 } mongory_table_compare_context;
 
-static inline bool mongory_value_table_compare_foreach(char *key, mongory_value *val_a, void *acc) {
+static inline bool mongory_value_table_compare_foreach(const char *key, mongory_value *val_a, void *acc) {
   mongory_table_compare_context *ctx = (mongory_table_compare_context *)acc;
   mongory_value *val_b = ctx->other_table->get(ctx->other_table, key);
   if (val_b == NULL) {
@@ -492,7 +492,7 @@ static char *mongory_value_array_to_str(mongory_value *value, mongory_memory_poo
   return mongory_string_buffer_cstr(buffer);
 }
 
-static bool mongory_value_table_to_str_each(char *key, mongory_value *value, void *ctx) {
+static bool mongory_value_table_to_str_each(const char *key, mongory_value *value, void *ctx) {
   mongory_value_container_to_str_ctx *context = (mongory_value_container_to_str_ctx *)ctx;
   mongory_string_buffer *buffer = context->buffer;
   mongory_memory_pool *pool = buffer->pool;

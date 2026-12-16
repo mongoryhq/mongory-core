@@ -157,7 +157,7 @@ bool mongory_matcher_custom_match(mongory_matcher *matcher, mongory_value *value
  * @return mongory_matcher* A pointer to the newly created custom matcher, or
  * NULL on failure.
  */
-mongory_matcher *mongory_matcher_custom_new(mongory_memory_pool *pool, char *key, mongory_value *condition, void *extern_ctx) {
+mongory_matcher *mongory_matcher_custom_new(mongory_memory_pool *pool, const char *key, mongory_value *condition, void *extern_ctx) {
   if (!MONGORY_VALIDATE_PTR(pool, key)) {
     return NULL;
   }

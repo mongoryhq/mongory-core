@@ -28,7 +28,7 @@
 
 static mongory_value *mongory_expand_table(mongory_memory_pool *pool, mongory_value *value, size_t depth);
 
-static bool mongory_expand_deep_merge_set(mongory_memory_pool *pool, mongory_table *table, char *key,
+static bool mongory_expand_deep_merge_set(mongory_memory_pool *pool, mongory_table *table, const char *key,
                                           mongory_value *value);
 
 typedef struct mongory_expand_merge_ctx {
@@ -36,12 +36,12 @@ typedef struct mongory_expand_merge_ctx {
   mongory_table *target;
 } mongory_expand_merge_ctx;
 
-static bool mongory_expand_merge_each(char *key, mongory_value *value, void *acc) {
+static bool mongory_expand_merge_each(const char *key, mongory_value *value, void *acc) {
   mongory_expand_merge_ctx *ctx = (mongory_expand_merge_ctx *)acc;
   return mongory_expand_deep_merge_set(ctx->pool, ctx->target, key, value);
 }
 
-static bool mongory_expand_deep_merge_set(mongory_memory_pool *pool, mongory_table *table, char *key,
+static bool mongory_expand_deep_merge_set(mongory_memory_pool *pool, mongory_table *table, const char *key,
                                           mongory_value *value) {
   mongory_value *existing = table->get(table, key);
   if (!existing) {
@@ -202,7 +202,7 @@ typedef struct mongory_expand_table_ctx {
   size_t depth;
 } mongory_expand_table_ctx;
 
-static bool mongory_expand_table_pair(char *key, mongory_value *value, void *acc) {
+static bool mongory_expand_table_pair(const char *key, mongory_value *value, void *acc) {
   mongory_expand_table_ctx *ctx = (mongory_expand_table_ctx *)acc;
   mongory_memory_pool *pool = ctx->pool;
   size_t count = 0;
@@ -256,7 +256,7 @@ typedef struct mongory_dot_scan_ctx {
 
 static bool mongory_table_needs_dot_expansion(mongory_value *value, size_t depth);
 
-static bool mongory_dot_scan_pair(char *key, mongory_value *value, void *acc) {
+static bool mongory_dot_scan_pair(const char *key, mongory_value *value, void *acc) {
   mongory_dot_scan_ctx *ctx = (mongory_dot_scan_ctx *)acc;
   if (strchr(key, '.') != NULL) {
     ctx->found = true;

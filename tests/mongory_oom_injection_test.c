@@ -78,7 +78,7 @@ static bool dummy_custom_match(void *ext, mongory_value *val) {
   return val != NULL;
 }
 
-static mongory_matcher_custom_context *dummy_custom_build(char *key, mongory_value *cond, void *ext_ctx) {
+static mongory_matcher_custom_context *dummy_custom_build(const char *key, mongory_value *cond, void *ext_ctx) {
   static mongory_matcher_custom_context ctx;
   (void)key;
   (void)cond;

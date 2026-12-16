@@ -190,7 +190,7 @@ typedef struct mongory_matcher_table_build_sub_matcher_context {
   mongory_table *table;       /**< Table being iterated, for sibling lookups ($regex/$options). */
 } mongory_matcher_table_build_sub_matcher_context;
 
-static inline mongory_matcher *mongory_matcher_build_sub_matcher(char *key, mongory_value *value, mongory_matcher_table_build_sub_matcher_context *ctx);
+static inline mongory_matcher *mongory_matcher_build_sub_matcher(const char *key, mongory_value *value, mongory_matcher_table_build_sub_matcher_context *ctx);
 
 static inline void mongory_matcher_build_error_set(mongory_memory_pool *pool, const char *message) {
   mongory_error_set(pool, MONGORY_ERROR_INVALID_ARGUMENT, message);
@@ -209,7 +209,7 @@ static inline void mongory_matcher_build_error_set(mongory_memory_pool *pool, co
  * @param acc Pointer to `mongory_matcher_table_build_sub_matcher_context`.
  * @return True to continue iteration, false if a sub-matcher creation fails.
  */
-static inline bool mongory_matcher_table_build_sub_matcher(char *key, mongory_value *value, void *acc) {
+static inline bool mongory_matcher_table_build_sub_matcher(const char *key, mongory_value *value, void *acc) {
   mongory_matcher_table_build_sub_matcher_context *ctx = (mongory_matcher_table_build_sub_matcher_context *)acc;
   if (strcmp(key, "$options") == 0) {
     // Consumed by the sibling $regex; only its presence is checked here.
@@ -246,7 +246,7 @@ static inline bool mongory_matcher_table_build_sub_matcher(char *key, mongory_va
 // ============================================================================
 // Matcher Construction from Conditions
 // ============================================================================
-static inline mongory_matcher *mongory_matcher_build_sub_matcher(char *key, mongory_value *value, mongory_matcher_table_build_sub_matcher_context *ctx) {
+static inline mongory_matcher *mongory_matcher_build_sub_matcher(const char *key, mongory_value *value, mongory_matcher_table_build_sub_matcher_context *ctx) {
   mongory_memory_pool *pool = ctx->pool;
   mongory_matcher_build_func build_func = NULL;
 
@@ -295,7 +295,7 @@ typedef struct mongory_matcher_single_sub_matcher_context {
   mongory_table *table;
 } mongory_matcher_single_sub_matcher_context;
 
-static inline bool mongory_matcher_table_build_single_sub_matcher(char *key, mongory_value *value, void *acc) {
+static inline bool mongory_matcher_table_build_single_sub_matcher(const char *key, mongory_value *value, void *acc) {
   mongory_matcher_single_sub_matcher_context *ctx = (mongory_matcher_single_sub_matcher_context *)acc;
   if (strcmp(key, "$options") == 0) {
     mongory_matcher_build_error_set(ctx->pool, "$options requires a sibling $regex.");

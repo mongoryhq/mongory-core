@@ -14,6 +14,10 @@
 #include "mongory-core/foundations/memory_pool.h"
 #include "mongory-core/foundations/value.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // Forward declaration for the main matcher structure.
 typedef struct mongory_matcher mongory_matcher;
 
@@ -133,5 +137,9 @@ void mongory_matcher_enable_trace(mongory_matcher *matcher, mongory_memory_pool 
  * @param matcher The matcher to disable the trace of.
  */
 void mongory_matcher_disable_trace(mongory_matcher *matcher);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* MONGORY_MATCHER_H */

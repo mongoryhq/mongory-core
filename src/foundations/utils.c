@@ -66,7 +66,7 @@ bool mongory_try_parse_int(const char *key, int *out) {
  * @return A pointer to the newly allocated copy, or NULL if str is NULL or
  * allocation fails.
  */
-char *mongory_string_cpy(mongory_memory_pool *pool, char *str) {
+char *mongory_string_cpy(mongory_memory_pool *pool, const char *str) {
   if (!mongory_validate_pool(pool) || str == NULL) {
     return NULL;
   }
@@ -82,7 +82,7 @@ char *mongory_string_cpy(mongory_memory_pool *pool, char *str) {
   return new_str;
 }
 
-char *mongory_string_cpyf(mongory_memory_pool *pool, char *format, ...) {
+char *mongory_string_cpyf(mongory_memory_pool *pool, const char *format, ...) {
   if (!mongory_validate_pool(pool) || !format) {
     return NULL;
   }
@@ -134,7 +134,7 @@ bool mongory_validate_pool(mongory_memory_pool *pool) {
   return true;
 }
 
-bool mongory_validate_ptr(mongory_memory_pool *pool, char *name, void *ptr, char *file, int line) {
+bool mongory_validate_ptr(mongory_memory_pool *pool, const char *name, const void *ptr, const char *file, int line) {
   if (!mongory_validate_pool(pool)) {
     return false;
   }
@@ -148,13 +148,13 @@ bool mongory_validate_ptr(mongory_memory_pool *pool, char *name, void *ptr, char
   return true;
 }
 
-static char *error_format =
+static const char *error_format =
   "[Mongory Core Error]\n"
   "%s needs %s, got %s\n"
   "(%s:%d)\n";
 
-static bool mongory_validate_type_error(mongory_memory_pool *pool, char *name, const char *expected,
-                                        mongory_value *value, char *file, int line) {
+static bool mongory_validate_type_error(mongory_memory_pool *pool, const char *name, const char *expected,
+                                        mongory_value *value, const char *file, int line) {
   char *msg = mongory_string_cpyf(pool, error_format, name, expected, mongory_type_to_string(value), file, line);
   if (pool->error == NULL) {
     mongory_error_set(pool, MONGORY_ERROR_INVALID_ARGUMENT, msg ? msg : "Invalid argument type");
@@ -162,9 +162,9 @@ static bool mongory_validate_type_error(mongory_memory_pool *pool, char *name, c
   return false;
 }
 
-static bool mongory_validate_value_type(mongory_memory_pool *pool, char *name, mongory_value *value,
-                                      mongory_type expected_type, const char *expected_name, void *payload_ptr,
-                                      char *file, int line) {
+static bool mongory_validate_value_type(mongory_memory_pool *pool, const char *name, mongory_value *value,
+                                      mongory_type expected_type, const char *expected_name, const void *payload_ptr,
+                                      const char *file, int line) {
   if (!mongory_validate_ptr(pool, name, value, file, line)) {
     return false;
   }
@@ -174,15 +174,15 @@ static bool mongory_validate_value_type(mongory_memory_pool *pool, char *name, m
   return mongory_validate_ptr(pool, name, payload_ptr, file, line);
 }
 
-bool mongory_validate_table(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line) {
+bool mongory_validate_table(mongory_memory_pool *pool, const char *name, mongory_value *value, const char *file, int line) {
   return mongory_validate_value_type(pool, name, value, MONGORY_TYPE_TABLE, "Table", value ? value->data.t : NULL, file, line);
 }
 
-bool mongory_validate_array(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line) {
+bool mongory_validate_array(mongory_memory_pool *pool, const char *name, mongory_value *value, const char *file, int line) {
   return mongory_validate_value_type(pool, name, value, MONGORY_TYPE_ARRAY, "Array", value ? value->data.a : NULL, file, line);
 }
 
-bool mongory_validate_string(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line) {
+bool mongory_validate_string(mongory_memory_pool *pool, const char *name, mongory_value *value, const char *file, int line) {
   return mongory_validate_value_type(pool, name, value, MONGORY_TYPE_STRING, "String", value ? value->data.s : NULL, file, line);
 }
 

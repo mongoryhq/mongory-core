@@ -149,7 +149,7 @@ static inline bool mongory_table_rehash(mongory_table *self) {
   return true;
 }
 
-mongory_value *mongory_table_get(mongory_table *self, char *key) {
+mongory_value *mongory_table_get(mongory_table *self, const char *key) {
   if (!self || !key) {
     return NULL;
   }
@@ -160,7 +160,7 @@ mongory_value *mongory_table_get(mongory_table *self, char *key) {
   return found ? found->value : NULL;
 }
 
-bool mongory_table_set(mongory_table *self, char *key, mongory_value *value) {
+bool mongory_table_set(mongory_table *self, const char *key, mongory_value *value) {
   if (!self || !self->pool || !MONGORY_VALIDATE_PTR(self->pool, key)) {
     return false;
   }
@@ -201,7 +201,7 @@ bool mongory_table_set(mongory_table *self, char *key, mongory_value *value) {
   return true;
 }
 
-bool mongory_table_del(mongory_table *self, char *key) {
+bool mongory_table_del(mongory_table *self, const char *key) {
   if (!self || !key) {
     return false;
   }
@@ -320,7 +320,7 @@ mongory_table *mongory_table_nested_wrap(mongory_memory_pool *pool, int argc, ..
   return table;
 }
 
-static inline bool mongory_table_merge_cb(char *key, mongory_value *value, void *acc) {
+static inline bool mongory_table_merge_cb(const char *key, mongory_value *value, void *acc) {
   mongory_table *table = (mongory_table *)acc;
   return table->set(table, key, value);
 }

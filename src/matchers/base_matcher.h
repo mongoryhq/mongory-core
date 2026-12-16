@@ -38,7 +38,7 @@ typedef bool (*mongory_matcher_match_func)(mongory_matcher *matcher, mongory_val
  * a memory pool for its allocations, and a context.
  */
 struct mongory_matcher {
-  char *name;                           /**< Optional name for the matcher (e.g., "$eq").
+  const char *name;                     /**< Optional name for the matcher (e.g., "$eq").
                                            String is typically allocated from the pool. */
   mongory_value *condition;             /**< The condition (a `mongory_value`) that this
                                            matcher evaluates against. */

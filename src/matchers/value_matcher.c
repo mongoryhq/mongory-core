@@ -208,7 +208,7 @@ static inline bool mongory_matcher_field_match(mongory_matcher *matcher, mongory
   return mongory_matcher_value_match(matcher, field_value);
 }
 
-static mongory_matcher *mongory_matcher_path_field_new(mongory_memory_pool *pool, char *field_name,
+static mongory_matcher *mongory_matcher_path_field_new(mongory_memory_pool *pool, const char *field_name,
                                                        mongory_value *condition_for_field, void *extern_ctx) {
   if (!MONGORY_VALIDATE_PTR(pool, field_name)) {
     return NULL;
@@ -250,7 +250,7 @@ static inline bool mongory_value_is_null(mongory_value *value) {
   return value != NULL && value->type == MONGORY_TYPE_NULL;
 }
 
-static inline bool mongory_is_negation_operator(char *key, mongory_value *value) {
+static inline bool mongory_is_negation_operator(const char *key, mongory_value *value) {
   if (strcmp(key, "$ne") == 0) {
     return mongory_value_is_null(value);
   }
@@ -273,7 +273,7 @@ typedef struct mongory_negation_scan_context {
   bool found;
 } mongory_negation_scan_context;
 
-static bool mongory_negation_scan_pair(char *key, mongory_value *value, void *acc) {
+static bool mongory_negation_scan_pair(const char *key, mongory_value *value, void *acc) {
   mongory_negation_scan_context *ctx = (mongory_negation_scan_context *)acc;
   ctx->found = key[0] == '$' ? mongory_is_negation_operator(key, value)
                              : mongory_condition_has_negation(value, ctx->depth + 1);
@@ -303,7 +303,7 @@ typedef struct mongory_negation_split_context {
   mongory_array *negs;
 } mongory_negation_split_context;
 
-static bool mongory_negation_split_pair(char *key, mongory_value *value, void *acc) {
+static bool mongory_negation_split_pair(const char *key, mongory_value *value, void *acc) {
   mongory_negation_split_context *ctx = (mongory_negation_split_context *)acc;
   mongory_memory_pool *pool = ctx->pool;
   if (key[0] == '$') {
@@ -349,7 +349,7 @@ static bool mongory_condition_split_negations(mongory_memory_pool *pool, mongory
   return rest->count == 0 || *pos != NULL;
 }
 
-static mongory_matcher *mongory_matcher_field_lift_negations(mongory_memory_pool *pool, char *field_name,
+static mongory_matcher *mongory_matcher_field_lift_negations(mongory_memory_pool *pool, const char *field_name,
                                                              mongory_value *condition, void *extern_ctx) {
   // Outside a field (document root or $elemMatch element), the negation only
   // matches records that can hold fields.
@@ -388,7 +388,7 @@ static mongory_matcher *mongory_matcher_field_lift_negations(mongory_memory_pool
   return mongory_matcher_and_of_new(pool, children, idx, condition, extern_ctx);
 }
 
-mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, char *field_name, mongory_value *condition_for_field,
+mongory_matcher *mongory_matcher_field_new(mongory_memory_pool *pool, const char *field_name, mongory_value *condition_for_field,
                                            void *extern_ctx) {
   if (mongory_condition_has_negation(condition_for_field, 0)) {
     return mongory_matcher_field_lift_negations(pool, field_name, condition_for_field, extern_ctx);

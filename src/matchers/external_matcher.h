@@ -53,6 +53,6 @@ mongory_matcher *mongory_matcher_regex_with_options_new(mongory_memory_pool *poo
  * @return mongory_matcher* A pointer to the newly created custom matcher, or
  * NULL on failure.
  */
-mongory_matcher *mongory_matcher_custom_new(mongory_memory_pool *pool, char *key, mongory_value *condition, void *extern_ctx);
+mongory_matcher *mongory_matcher_custom_new(mongory_memory_pool *pool, const char *key, mongory_value *condition, void *extern_ctx);
 
 #endif /* MONGORY_MATCHER_EXTERNAL_H */

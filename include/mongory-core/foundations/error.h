@@ -12,6 +12,10 @@
 
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * @def MONGORY_ERROR_TYPE_MAGIC
  * @brief A magic number used in generating enum values for error types.
@@ -78,5 +82,9 @@ typedef struct mongory_error {
 extern mongory_error MONGORY_ALLOC_ERROR;
 extern mongory_error MONGORY_DEPTH_LIMIT_ERROR;
 extern mongory_error MONGORY_NODE_LIMIT_ERROR;
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* MONGORY_ERROR */

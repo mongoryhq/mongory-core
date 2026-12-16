@@ -24,12 +24,12 @@ void test_condition_matcher(void) {
 static void *captured_extern_ctx = NULL;
 static void *captured_lookup_extern_ctx = NULL;
 
-static bool custom_ctx_lookup(char *key, void *extern_ctx) {
+static bool custom_ctx_lookup(const char *key, void *extern_ctx) {
   captured_lookup_extern_ctx = extern_ctx;
   return strcmp(key, "$ctxCheck") == 0;
 }
 
-static mongory_matcher_custom_context *custom_ctx_build(char *key, mongory_value *condition, void *extern_ctx) {
+static mongory_matcher_custom_context *custom_ctx_build(const char *key, mongory_value *condition, void *extern_ctx) {
   (void)key;
   captured_extern_ctx = extern_ctx;
   mongory_matcher_custom_context *ctx = MG_ALLOC_PTR(condition->pool, mongory_matcher_custom_context);

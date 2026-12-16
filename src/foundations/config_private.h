@@ -26,8 +26,8 @@ typedef struct mongory_value_converter {
  */
 typedef struct mongory_matcher_custom_adapter {
   bool (*match)(void *external_matcher, mongory_value *value); // Match a value against an external matcher.
-  mongory_matcher_custom_context *(*build)(char *key, mongory_value *condition, void *extern_ctx); // Build an external matcher reference.
-  bool (*lookup)(char *key, void *extern_ctx); // Lookup a matcher reference by key.
+  mongory_matcher_custom_context *(*build)(const char *key, mongory_value *condition, void *extern_ctx); // Build an external matcher reference.
+  bool (*lookup)(const char *key, void *extern_ctx); // Lookup a matcher reference by key.
 } mongory_matcher_custom_adapter;
 
 extern mongory_regex_adapter mongory_internal_regex_adapter;
@@ -40,6 +40,6 @@ extern mongory_global_free_func mongory_global_free;
 typedef mongory_matcher *(*mongory_matcher_build_func)(mongory_memory_pool *pool,
                                                        mongory_value *condition,
                                                        void *extern_ctx); // build function
-mongory_matcher_build_func mongory_matcher_build_func_get(char *name);
+mongory_matcher_build_func mongory_matcher_build_func_get(const char *name);
 
 #endif

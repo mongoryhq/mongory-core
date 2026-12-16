@@ -15,6 +15,10 @@
 #include "mongory-core/foundations/value.h"
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * @brief Forward declaration for the mongory_array structure.
  */
@@ -118,5 +122,9 @@ struct mongory_array {
   mongory_array_get_func get;   /**< Function to retrieve an element by index. */
   mongory_array_set_func set;   /**< Function to set or replace an element at an index. */
 };
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* MONGORY_ARRAY */

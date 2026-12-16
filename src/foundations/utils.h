@@ -33,7 +33,7 @@ bool mongory_try_parse_int(const char *key, int *out);
  * if allocation fails or str is NULL. The caller does not own this memory
  * directly; it will be freed when the pool is freed.
  */
-char *mongory_string_cpy(mongory_memory_pool *pool, char *str);
+char *mongory_string_cpy(mongory_memory_pool *pool, const char *str);
 
 /**
  * @brief Copies a formatted string using the Mongory library's memory pool.
@@ -48,7 +48,7 @@ char *mongory_string_cpy(mongory_memory_pool *pool, char *str);
  * if allocation fails or format is NULL. The caller does not own this memory
  * directly; it will be freed when the pool is freed.
  */
-char *mongory_string_cpyf(mongory_memory_pool *pool, char *format, ...);
+char *mongory_string_cpyf(mongory_memory_pool *pool, const char *format, ...);
 
 /**
  * @brief Sets `pool->error` safely without dereferencing NULL on OOM.
@@ -59,16 +59,16 @@ void mongory_error_set(mongory_memory_pool *pool, mongory_error_type type, const
 
 bool mongory_validate_pool(mongory_memory_pool *pool);
 
-bool mongory_validate_ptr(mongory_memory_pool *pool, char *name, void *ptr, char *file, int line);
+bool mongory_validate_ptr(mongory_memory_pool *pool, const char *name, const void *ptr, const char *file, int line);
 #define MONGORY_VALIDATE_PTR(pool, ptr) mongory_validate_ptr(pool, #ptr, ptr, __FILE__, __LINE__)
 
-bool mongory_validate_table(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line);
+bool mongory_validate_table(mongory_memory_pool *pool, const char *name, mongory_value *value, const char *file, int line);
 #define MONGORY_VALIDATE_TABLE(pool, value) mongory_validate_table(pool, #value, value, __FILE__, __LINE__)
 
-bool mongory_validate_array(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line);
+bool mongory_validate_array(mongory_memory_pool *pool, const char *name, mongory_value *value, const char *file, int line);
 #define MONGORY_VALIDATE_ARRAY(pool, value) mongory_validate_array(pool, #value, value, __FILE__, __LINE__)
 
-bool mongory_validate_string(mongory_memory_pool *pool, char *name, mongory_value *value, char *file, int line);
+bool mongory_validate_string(mongory_memory_pool *pool, const char *name, mongory_value *value, const char *file, int line);
 #define MONGORY_VALIDATE_STRING(pool, value) mongory_validate_string(pool, #value, value, __FILE__, __LINE__)
 
 #endif // MONGORY_UTILS_H

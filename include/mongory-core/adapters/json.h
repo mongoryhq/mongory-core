@@ -15,6 +15,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * @brief Compiles a mongory_matcher directly from a raw JSON condition string.
  *
@@ -58,5 +62,9 @@ bool mongory_matcher_match_json_with_ctx(mongory_matcher *matcher,
                                          mongory_json_match_ctx *ctx,
                                          const char *json_str,
                                          size_t len);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* MONGORY_ADAPTERS_JSON_H */
